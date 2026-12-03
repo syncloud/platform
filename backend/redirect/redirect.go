@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 	"io"
 	"log"
+	"sync/atomic"
 )
 
 type UserConfig interface {
@@ -29,18 +30,24 @@ type ReleaseSource interface {
 	Read() (*distro.Release, error)
 }
 
-type Service struct {
-	userConfig UserConfig
-	redirect   RedirectConfig
-	idParser   identification.IdParser
-	netInfo    network.Interfaces
-	client     http.Client
-	version    version.Version
-	release    ReleaseSource
-	logger     *zap.Logger
+type KernelSource interface {
+	Read() (string, error)
 }
 
-func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, release ReleaseSource, logger *zap.Logger) *Service {
+type Service struct {
+	userConfig      UserConfig
+	redirect        RedirectConfig
+	idParser        identification.IdParser
+	netInfo         network.Interfaces
+	client          http.Client
+	version         version.Version
+	release         ReleaseSource
+	kernel          KernelSource
+	osUpgradeTarget atomic.Value
+	logger          *zap.Logger
+}
+
+func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, release ReleaseSource, kernel KernelSource, logger *zap.Logger) *Service {
 	return &Service{
 		userConfig: userConfig,
 		redirect:   redirect,
@@ -49,6 +56,7 @@ func New(userConfig UserConfig, redirect RedirectConfig, idParser identification
 		client:     client,
 		version:    version,
 		release:    release,
+		kernel:     kernel,
 		logger:     logger,
 	}
 }
@@ -144,6 +152,10 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 	if err != nil {
 		return err
 	}
+	kernel, err := r.kernel.Read()
+	if err != nil {
+		return err
+	}
 	updateToken := r.userConfig.GetDomainUpdateToken()
 	if updateToken == nil {
 		return fmt.Errorf("domain update token is not evailable")
@@ -153,6 +165,7 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 		Token:           *updateToken,
 		PlatformVersion: platformVersion,
 		Os:              release.Codename,
+		Kernel:          kernel,
 		WebProtocol:     config.WebProtocol,
 		WebPort:         port,
 		WebLocalPort:    config.WebAccessPort,
@@ -194,8 +207,26 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 	}
 
 	url := fmt.Sprintf("%s/%s", r.redirect.ApiUrl(), "domain/update")
-	_, err = r.postAndCheck(url, request)
-	return err
+	body, err := r.postAndCheck(url, request)
+	if err != nil {
+		return err
+	}
+	var response DomainUpdateResponse
+	err = json.Unmarshal(*body, &response)
+	if err != nil {
+		return err
+	}
+	target := ""
+	if response.Data != nil && response.Data.OsUpgradeTarget != nil {
+		target = *response.Data.OsUpgradeTarget
+	}
+	r.osUpgradeTarget.Store(target)
+	return nil
+}
+
+func (r *Service) OsUpgradeTarget() string {
+	target, _ := r.osUpgradeTarget.Load().(string)
+	return target
 }
 
 func (r *Service) postAndCheck(url string, request interface{}) (*[]byte, error) {

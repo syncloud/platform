@@ -23,6 +23,10 @@ type SnapdUpgrader interface {
 	Upgrade(version string) error
 }
 
+type UpdateGuard interface {
+	Idle() error
+}
+
 type JobMaster interface {
 	Offer(name string, j job.Job) error
 }
@@ -31,17 +35,19 @@ type SnapdUpgradeJob struct {
 	installerInfo SnapdInstallerInfo
 	upgrader      SnapdUpgrader
 	jobMaster     JobMaster
+	guard         UpdateGuard
 	scheduler     Scheduler
 	provider      date.Provider
 	lastRun       time.Time
 	logger        *zap.Logger
 }
 
-func NewSnapdUpgradeJob(installerInfo SnapdInstallerInfo, upgrader SnapdUpgrader, jobMaster JobMaster, scheduler Scheduler, provider date.Provider, logger *zap.Logger) *SnapdUpgradeJob {
+func NewSnapdUpgradeJob(installerInfo SnapdInstallerInfo, upgrader SnapdUpgrader, jobMaster JobMaster, guard UpdateGuard, scheduler Scheduler, provider date.Provider, logger *zap.Logger) *SnapdUpgradeJob {
 	return &SnapdUpgradeJob{
 		installerInfo: installerInfo,
 		upgrader:      upgrader,
 		jobMaster:     jobMaster,
+		guard:         guard,
 		scheduler:     scheduler,
 		provider:      provider,
 		logger:        logger,
@@ -60,6 +66,11 @@ func (j *SnapdUpgradeJob) Run() error {
 	if strings.TrimSpace(info.StoreVersion) == strings.TrimSpace(info.InstalledVersion) {
 		j.logger.Info("snapd is up to date", zap.String("version", strings.TrimSpace(info.InstalledVersion)))
 		j.lastRun = now
+		return nil
+	}
+	err = j.guard.Idle()
+	if err != nil {
+		j.logger.Info("not upgrading snapd yet", zap.Error(err))
 		return nil
 	}
 	j.logger.Info("upgrading snapd",

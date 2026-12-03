@@ -37,6 +37,7 @@ import (
 	"github.com/syncloud/platform/support"
 	"github.com/syncloud/platform/systemd"
 	"github.com/syncloud/platform/timezone"
+	"github.com/syncloud/platform/update"
 	"github.com/syncloud/platform/version"
 	"go.uber.org/zap"
 	"path"
@@ -129,6 +130,10 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
+	err = c.Singleton(func() *distro.KernelReader { return distro.NewKernelReader(distro.KernelReleaseFile) })
+	if err != nil {
+		return nil, err
+	}
 	err = c.Singleton(func() *identification.Parser { return identification.New() })
 	if err != nil {
 		return nil, err
@@ -167,6 +172,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 		client *retryablehttp.Client,
 		version *version.PlatformVersion,
 		release *distro.ReleaseReader,
+		kernel *distro.KernelReader,
 	) (*redirect.Service, error) {
 		var certLogger *zap.Logger
 		err := c.NamedResolve(&certLogger, CertificateLogger)
@@ -181,6 +187,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 			client,
 			version,
 			release,
+			kernel,
 			logger,
 		), nil
 	})
@@ -220,6 +227,18 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 
 	err = c.Singleton(func(snapClient *snap.SnapdHttpClient) *snap.ChangesClient {
 		return snap.NewChangesClient(snapClient, logger)
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func(executor *cli.ShellExecutor) *update.UnitState {
+		return update.NewUnitState(executor)
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func(changesClient *snap.ChangesClient, units *update.UnitState) *update.Guard {
+		return update.NewGuard(changesClient, units)
 	})
 	if err != nil {
 		return nil, err
@@ -349,8 +368,30 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
-	err = c.Singleton(func(snapd *snap.Server, upgrader *snap.Snapd, master *job.SingleJobMaster, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.SnapdUpgradeJob {
-		return cron.NewSnapdUpgradeJob(snapd, upgrader, master, scheduler, provider, logger)
+	err = c.Singleton(func(snapd *snap.Server, upgrader *snap.Snapd, master *job.SingleJobMaster, guard *update.Guard, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.SnapdUpgradeJob {
+		return cron.NewSnapdUpgradeJob(snapd, upgrader, master, guard, scheduler, provider, logger)
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func(release *distro.ReleaseReader, executor *cli.ShellExecutor) *distro.Upgrader {
+		return distro.NewUpgrader(release, executor, distro.UpgradeBinary, distro.UpgradeWorkDir, logger)
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func() *distro.Disk { return distro.NewDisk() })
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func(upgrader *distro.Upgrader, disk *distro.Disk, redirectService *redirect.Service, guard *update.Guard, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.OsUpgradeJob {
+		return cron.NewOsUpgradeJob(upgrader, disk, redirectService, guard, scheduler, provider, logger)
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func(snapd *snap.Server, snapdUpgrader *snap.Snapd, osUpgrader *distro.Upgrader, redirectService *redirect.Service, guard *update.Guard) *update.System {
+		return update.NewSystem(snapd, snapdUpgrader, osUpgrader, redirectService, guard, update.PlanFile, logger)
 	})
 	if err != nil {
 		return nil, err
@@ -657,8 +698,8 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
-	err = c.Singleton(func(job1 *cron.CertificateJob, job2 *cron.ExternalAddressJob, job3 *cron.BackupJob, job4 *cron.TimeSyncJob, job5 *cron.SnapdUpgradeJob, job6 *cron.SnapshotsJob, job7 *cron.StorageCheckJob, userConfig *config.UserConfig) *cron.Cron {
-		return cron.New([]cron.Job{job1, job2, job3, job4, job5, job6, job7}, time.Minute*5, userConfig)
+	err = c.Singleton(func(job1 *cron.CertificateJob, job2 *cron.ExternalAddressJob, job3 *cron.BackupJob, job4 *cron.TimeSyncJob, job5 *cron.SnapdUpgradeJob, job6 *cron.SnapshotsJob, job7 *cron.StorageCheckJob, job8 *cron.OsUpgradeJob, userConfig *config.UserConfig) *cron.Cron {
+		return cron.New([]cron.Job{job1, job2, job3, job4, job5, job6, job7, job8}, time.Minute*5, userConfig)
 	})
 	if err != nil {
 		return nil, err

@@ -249,11 +249,19 @@
     "title": "Mises à jour",
     "check": "Vérifier",
     "checkButton": "Rechercher des mises à jour",
-    "note": "Note : mettez à jour le Système d'abord s'il y a une mise à jour disponible avant de mettre à jour l'Installeur.",
     "system": "Système :",
     "installer": "Installeur :",
-    "upgradeTo": "Mettre à jour vers {version}",
-    "upgrading": "Mise à jour en cours"
+    "available": "{version} disponible",
+    "upgrade": "Mettre à jour",
+    "upgrading": "Mise à jour en cours",
+    "os": "Système d'exploitation :",
+    "osUpgrading": "Mise à niveau vers {target} en cours",
+    "osRebootPending": "Mis à niveau, redémarrage pour terminer",
+    "osUpgradeAvailable": "{target} est disponible. La mise à jour prend jusqu'à une heure et redémarre l'appareil.",
+    "osUpgradeNotYet": "{target} sera proposé ici une fois testé sur ce type d'appareil.",
+    "stepPlatform": "Mise à jour du système",
+    "stepInstaller": "Mise à jour de l'installateur",
+    "stepOs": "Mise à jour du système d'exploitation, l'appareil redémarrera à la fin"
   },
   "internalMemory": {
     "title": "Mémoire interne",

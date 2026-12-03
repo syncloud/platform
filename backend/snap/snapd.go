@@ -19,6 +19,7 @@ const (
 	SnapdAppsUrl        = "http://apps.syncloud.org/apps"
 	SnapdWorkDir        = "/tmp"
 	SnapdUpgradeScript  = "snapd/upgrade.sh"
+	SnapdUpgradeUnit    = "platform-snapd-upgrade"
 	SnapdKeepArchives   = 2
 	SnapdVerifyAttempts = 10
 	SnapdVerifyDelay    = 3 * time.Second
@@ -75,9 +76,14 @@ func (s *Snapd) Upgrade(version string) error {
 		return err
 	}
 
-	cmd := exec.Command("./" + SnapdUpgradeScript)
-	cmd.Dir = SnapdWorkDir
-	s.logger.Info("running snapd upgrade", zap.String("script", SnapdUpgradeScript))
+	cmd := exec.Command("systemd-run",
+		"--unit="+SnapdUpgradeUnit,
+		"--wait",
+		"--collect",
+		"--description=snapd upgrade to "+version,
+		"--working-directory="+SnapdWorkDir,
+		filepath.Join(SnapdWorkDir, SnapdUpgradeScript))
+	s.logger.Info("running snapd upgrade", zap.String("unit", SnapdUpgradeUnit), zap.String("script", SnapdUpgradeScript))
 	out, err := cmd.CombinedOutput()
 	s.logger.Info("snapd upgrade output", zap.String("output", string(out)))
 	if err != nil {

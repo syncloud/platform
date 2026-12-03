@@ -48,12 +48,30 @@ func atHour(hour int) time.Time {
 }
 
 func newJob(store, installed string) (*SnapdUpgradeJob, *UpgraderStub, *JobMasterStub, *DateProviderStub) {
+	j, upgrader, master, provider, _ := newGuardedJob(store, installed)
+	return j, upgrader, master, provider
+}
+
+func newGuardedJob(store, installed string) (*SnapdUpgradeJob, *UpgraderStub, *JobMasterStub, *DateProviderStub, *UpdateGuardStub) {
 	info := &InstallerInfoStub{info: &model.InstallerInfo{StoreVersion: store, InstalledVersion: installed}}
 	upgrader := &UpgraderStub{}
 	master := &JobMasterStub{}
 	provider := &DateProviderStub{}
-	j := NewSnapdUpgradeJob(info, upgrader, master, &SimpleScheduler{}, provider, log.Default())
-	return j, upgrader, master, provider
+	guard := &UpdateGuardStub{}
+	j := NewSnapdUpgradeJob(info, upgrader, master, guard, &SimpleScheduler{}, provider, log.Default())
+	return j, upgrader, master, provider, guard
+}
+
+func TestSnapdUpgradeJob_WaitsForOtherUpdates(t *testing.T) {
+	j, _, master, provider, guard := newGuardedJob("2.60.0", "2.59.5")
+	provider.now = atHour(SnapdUpgradeHour)
+	guard.err = assert.AnError
+	assert.NoError(t, j.Run())
+	assert.Len(t, master.offered, 0)
+	guard.err = nil
+	provider.now = provider.now.Add(5 * time.Minute)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, []string{"installer.upgrade"}, master.offered)
 }
 
 func TestSnapdUpgradeJob_UpgradesWhenVersionsDiffer(t *testing.T) {

@@ -11,6 +11,7 @@ const state = {
   jobStatusRunning: false,
   installerIsRunning: true,
   installerUpgradeCounter: 0,
+  systemUpgradeSteps: [],
   availableAppsSuccess: true,
   activated: true,
   accessSuccess: true,
@@ -430,6 +431,19 @@ export function mock () {
       this.get('/rest/installer/version', function (_schema, _request) {
         return new Response(200, {}, installer)
       })
+      this.get('/rest/os', function (_schema, _request) {
+        return new Response(200, {}, {
+          success: true,
+          data: {
+            release: { id: 'debian', version_id: '10', codename: 'buster', pretty_name: 'Debian GNU/Linux 10 (buster)' },
+            target: 'bookworm',
+            target_name: 'Debian GNU/Linux 12 (bookworm)',
+            allowed: true,
+            upgrading: false,
+            reboot_pending: false
+          }
+        })
+      })
       this.post('/rest/app/upgrade', function (_schema, request) {
         state.installerIsRunning = true
         const attrs = JSON.parse(request.requestBody)
@@ -567,6 +581,18 @@ export function mock () {
 
       this.post('/rest/backup/create', function (_schema, _request) {
         return new Response(200, {}, {})
+      })
+
+      this.post('/rest/upgrade', function (_schema, _request) {
+        state.systemUpgradeSteps = ['platform', 'platform', 'installer', 'installer', 'os', 'os']
+        return new Response(200, {}, { success: true, data: 'submitted' })
+      })
+
+      this.get('/rest/upgrade', function (_schema, _request) {
+        if (state.systemUpgradeSteps.length > 0) {
+          return new Response(200, {}, { success: true, data: { running: true, step: state.systemUpgradeSteps.shift() } })
+        }
+        return new Response(200, {}, { success: true, data: { running: false } })
       })
 
       this.post('/rest/installer/upgrade', function (_schema, _request) {

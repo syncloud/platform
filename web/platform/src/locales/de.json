@@ -249,11 +249,19 @@
     "title": "Updates",
     "check": "Prüfen",
     "checkButton": "Nach Updates suchen",
-    "note": "Hinweis: Aktualisieren Sie zuerst das System, falls verfügbar, bevor Sie den Installer aktualisieren.",
     "system": "System:",
     "installer": "Installer:",
-    "upgradeTo": "Aktualisieren auf {version}",
-    "upgrading": "Wird aktualisiert"
+    "available": "{version} verfügbar",
+    "upgrade": "Aktualisieren",
+    "upgrading": "Wird aktualisiert",
+    "os": "Betriebssystem:",
+    "osUpgrading": "Upgrade auf {target} läuft",
+    "osRebootPending": "Aktualisiert, startet zum Abschließen neu",
+    "osUpgradeAvailable": "{target} ist verfügbar. Die Aktualisierung dauert bis zu einer Stunde und startet das Gerät neu.",
+    "osUpgradeNotYet": "{target} wird hier angeboten, sobald es auf diesem Gerätetyp getestet wurde.",
+    "stepPlatform": "System wird aktualisiert",
+    "stepInstaller": "Installer wird aktualisiert",
+    "stepOs": "Betriebssystem wird aktualisiert, das Gerät startet danach neu"
   },
   "internalMemory": {
     "title": "Interner Speicher",

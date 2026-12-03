@@ -249,11 +249,19 @@
     "title": "アップデート",
     "check": "確認",
     "checkButton": "アップデートを確認",
-    "note": "注: 利用可能な場合はインストーラーより先にシステムをアップグレードしてください。",
     "system": "システム:",
     "installer": "インストーラー:",
-    "upgradeTo": "{version} にアップグレード",
-    "upgrading": "アップグレード中"
+    "available": "{version} が利用可能",
+    "upgrade": "アップグレード",
+    "upgrading": "アップグレード中",
+    "os": "オペレーティングシステム:",
+    "osUpgrading": "{target} へアップグレード中",
+    "osRebootPending": "アップグレード済み、完了のため再起動します",
+    "osUpgradeAvailable": "{target} が利用可能です。アップグレードには最大1時間かかり、デバイスが再起動します。",
+    "osUpgradeNotYet": "{target} は、この種類のデバイスでテストされた後にここで提供されます。",
+    "stepPlatform": "システムをアップグレード中",
+    "stepInstaller": "インストーラーをアップグレード中",
+    "stepOs": "オペレーティングシステムをアップグレード中、完了後にデバイスが再起動します"
   },
   "internalMemory": {
     "title": "内部ストレージ",
