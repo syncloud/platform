@@ -8,6 +8,7 @@ import (
 	"github.com/syncloud/platform/cli"
 	"github.com/syncloud/platform/config"
 	"github.com/syncloud/platform/cron"
+	"github.com/syncloud/platform/distro"
 	"github.com/syncloud/platform/event"
 	"github.com/syncloud/platform/hardware/lcd"
 	"github.com/syncloud/platform/health"
@@ -52,12 +53,13 @@ func InitPublicApi(userConfig string, systemConfig string, backupDir string, var
 		storageHealth *storage.Health,
 		storageChecks *storage.Checks,
 		storageAlerts *storage.Alerts,
+		osUpgrader *distro.Upgrader,
 	) *rest.Backend {
 		return rest.NewBackend(master, backupService, eventTrigger, worker, redirectService,
 			snapdUpgrader, storageService, id, activate, userConfig, redirectConfig, cert, externalAddress,
 			snapd, disks, diskSpace, journalCtl, power, uptime, iface, sender, proxy, customProxy,
 			userManager, groupManager, middleware, cookies, net, address, changesClient,
-			oidcService, authelia, totp, passkeys, tz, healthService, storageHealth, storageChecks, storageAlerts, logger)
+			oidcService, authelia, totp, passkeys, tz, healthService, storageHealth, storageChecks, storageAlerts, osUpgrader, logger)
 	})
 	if err != nil {
 		return nil, err

@@ -90,4 +90,5 @@ type Domain struct {
 	WebProtocol      *string    `json:"web_protocol,omitempty"`
 	WebPort          *int       `json:"web_port,omitempty"`
 	WebLocalPort     *int       `json:"web_local_port,omitempty"`
+	OsUpgradeTarget  *string    `json:"os_upgrade_target,omitempty"`
 }

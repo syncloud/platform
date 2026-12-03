@@ -65,7 +65,8 @@ func (n *NetInfoStub) PublicIPv4() (*string, error) {
 }
 
 type ClientStub struct {
-	request string
+	request  string
+	response string
 }
 
 func (c *ClientStub) Get(_ string) (*http.Response, error) {
@@ -74,12 +75,11 @@ func (c *ClientStub) Get(_ string) (*http.Response, error) {
 
 func (c *ClientStub) Post(_, _ string, body interface{}) (*http.Response, error) {
 	c.request = string(body.([]byte))
-	r := io.NopCloser(bytes.NewReader([]byte(`
-{
-	"success": true,
-	"data": ""
-}
-`)))
+	response := c.response
+	if response == "" {
+		response = `{"success": true, "data": {"name": "test.syncloud.it"}}`
+	}
+	r := io.NopCloser(bytes.NewReader([]byte(response)))
 	return &http.Response{
 		StatusCode: 200,
 		Body:       r,
@@ -138,4 +138,29 @@ func TestUpdate_Ipv4AutoDetect(t *testing.T) {
 	err := service.Update(false, nil, &port, true, true, false)
 	assert.Nil(t, err)
 	assert.Equal(t, `{"ip":"2.2.2.2","local_ip":"0.0.0.0","token":"token","dkim_key":"dkim","platform_version":"","os":"buster","web_protocol":"https","web_local_port":443,"web_port":1,"ipv4_enabled":true,"ipv6_enabled":false}`, client.request)
+}
+
+func TestUpdate_OsUpgradeTarget(t *testing.T) {
+	client := &ClientStub{response: `{"success": true, "data": {"name": "test.syncloud.it", "os_upgrade_target": "bookworm"}}`}
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, log.Default())
+	port := 1
+	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
+	assert.Equal(t, "bookworm", service.OsUpgradeTarget())
+}
+
+func TestUpdate_OsUpgradeWithdrawn(t *testing.T) {
+	client := &ClientStub{response: `{"success": true, "data": {"name": "test.syncloud.it", "os_upgrade_target": "bookworm"}}`}
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, log.Default())
+	port := 1
+	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
+	client.response = `{"success": true, "data": {"name": "test.syncloud.it"}}`
+	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
+	assert.Equal(t, "", service.OsUpgradeTarget())
+}
+
+func TestUpdate_OsUpgradeNotAllowedByDefault(t *testing.T) {
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, &ClientStub{}, &VersionStub{}, &ReleaseStub{}, log.Default())
+	port := 1
+	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
+	assert.Equal(t, "", service.OsUpgradeTarget())
 }

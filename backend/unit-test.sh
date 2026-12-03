@@ -18,5 +18,10 @@ check_format
 go test ./... -coverprofile cover.out
 go tool cover -func cover.out
 
+cd "${DIR}/os-upgrade"
+check_format
+go vet ./...
+go test ./... -cover
+
 cd "${DIR}/visual-diff"
 check_format

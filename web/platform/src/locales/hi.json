@@ -253,7 +253,11 @@
     "system": "सिस्टम:",
     "installer": "इंस्टॉलर:",
     "upgradeTo": "{version} में अपग्रेड करें",
-    "upgrading": "अपग्रेड हो रहा है"
+    "upgrading": "अपग्रेड हो रहा है",
+    "os": "ऑपरेटिंग सिस्टम:",
+    "osUpgrading": "{target} में अपग्रेड हो रहा है",
+    "osRebootPending": "अपग्रेड हो गया, पूरा करने के लिए रीस्टार्ट हो रहा है",
+    "osUpgradeAtNight": "रात में अपने आप {target} में अपग्रेड होगा"
   },
   "internalMemory": {
     "title": "आंतरिक मेमोरी",

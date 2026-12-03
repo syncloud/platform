@@ -288,7 +288,11 @@
     "system": "System:",
     "installer": "Installer:",
     "upgradeTo": "Upgrade to {version}",
-    "upgrading": "Upgrading"
+    "upgrading": "Upgrading",
+    "os": "Operating system:",
+    "osUpgrading": "Upgrading to {target}",
+    "osRebootPending": "Upgraded, restarting to finish",
+    "osUpgradeAtNight": "Upgrades to {target} automatically at night"
   },
   "internalMemory": {
     "title": "Internal Memory",

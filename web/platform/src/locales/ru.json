@@ -253,7 +253,11 @@
     "system": "Система:",
     "installer": "Установщик:",
     "upgradeTo": "Обновить до {version}",
-    "upgrading": "Обновление"
+    "upgrading": "Обновление",
+    "os": "Операционная система:",
+    "osUpgrading": "Обновление до {target}",
+    "osRebootPending": "Обновлено, перезагрузка для завершения",
+    "osUpgradeAtNight": "Автоматически обновится до {target} ночью"
   },
   "internalMemory": {
     "title": "Внутренняя память",

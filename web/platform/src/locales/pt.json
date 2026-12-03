@@ -253,7 +253,11 @@
     "system": "Sistema:",
     "installer": "Instalador:",
     "upgradeTo": "Atualizar para {version}",
-    "upgrading": "Atualizando"
+    "upgrading": "Atualizando",
+    "os": "Sistema operativo:",
+    "osUpgrading": "A atualizar para {target}",
+    "osRebootPending": "Atualizado, a reiniciar para concluir",
+    "osUpgradeAtNight": "Atualiza para {target} automaticamente durante a noite"
   },
   "internalMemory": {
     "title": "Memória interna",
