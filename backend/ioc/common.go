@@ -15,6 +15,7 @@ import (
 	"github.com/syncloud/platform/connection"
 	"github.com/syncloud/platform/cron"
 	"github.com/syncloud/platform/date"
+	"github.com/syncloud/platform/distro"
 	"github.com/syncloud/platform/du"
 	"github.com/syncloud/platform/event"
 	"github.com/syncloud/platform/hardware/lcd"
@@ -124,6 +125,10 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
+	err = c.Singleton(func() *distro.ReleaseReader { return distro.NewReleaseReader(distro.OsReleaseFile) })
+	if err != nil {
+		return nil, err
+	}
 	err = c.Singleton(func() *identification.Parser { return identification.New() })
 	if err != nil {
 		return nil, err
@@ -161,6 +166,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 		iface *network.TcpInterfaces,
 		client *retryablehttp.Client,
 		version *version.PlatformVersion,
+		release *distro.ReleaseReader,
 	) (*redirect.Service, error) {
 		var certLogger *zap.Logger
 		err := c.NamedResolve(&certLogger, CertificateLogger)
@@ -174,6 +180,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 			iface,
 			client,
 			version,
+			release,
 			logger,
 		), nil
 	})

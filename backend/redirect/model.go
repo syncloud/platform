@@ -61,6 +61,7 @@ type FreeDomainUpdateRequest struct {
 	Ipv6            *string `json:"ipv6,omitempty"`
 	DkimKey         *string `json:"dkim_key,omitempty"`
 	PlatformVersion string  `json:"platform_version"`
+	Os              string  `json:"os"`
 	WebProtocol     string  `json:"web_protocol"`
 	WebLocalPort    int     `json:"web_local_port"`
 	WebPort         *int    `json:"web_port,omitempty"`
