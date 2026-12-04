@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/syncloud/platform/config"
+	"github.com/syncloud/platform/distro"
 	"github.com/syncloud/platform/http"
 	"github.com/syncloud/platform/identification"
 	"github.com/syncloud/platform/network"
@@ -24,6 +25,10 @@ type RedirectConfig interface {
 	UserUpdateToken() (string, error)
 }
 
+type ReleaseSource interface {
+	Read() (*distro.Release, error)
+}
+
 type Service struct {
 	userConfig UserConfig
 	redirect   RedirectConfig
@@ -31,10 +36,11 @@ type Service struct {
 	netInfo    network.Interfaces
 	client     http.Client
 	version    version.Version
+	release    ReleaseSource
 	logger     *zap.Logger
 }
 
-func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, logger *zap.Logger) *Service {
+func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, release ReleaseSource, logger *zap.Logger) *Service {
 	return &Service{
 		userConfig: userConfig,
 		redirect:   redirect,
@@ -42,6 +48,7 @@ func New(userConfig UserConfig, redirect RedirectConfig, idParser identification
 		netInfo:    netInfo,
 		client:     client,
 		version:    version,
+		release:    release,
 		logger:     logger,
 	}
 }
@@ -133,6 +140,10 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 	if err != nil {
 		return err
 	}
+	release, err := r.release.Read()
+	if err != nil {
+		return err
+	}
 	updateToken := r.userConfig.GetDomainUpdateToken()
 	if updateToken == nil {
 		return fmt.Errorf("domain update token is not evailable")
@@ -141,6 +152,7 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 	request := &FreeDomainUpdateRequest{
 		Token:           *updateToken,
 		PlatformVersion: platformVersion,
+		Os:              release.Codename,
 		WebProtocol:     config.WebProtocol,
 		WebPort:         port,
 		WebLocalPort:    config.WebAccessPort,
