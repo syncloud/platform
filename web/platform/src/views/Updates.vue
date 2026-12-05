@@ -55,6 +55,19 @@
             />
           </div>
         </div>
+
+        <div class="setline update-line" v-if="os">
+          <span class="sc-row-label">{{ $t('updates.os') }} <span data-testid="updates-os-name">{{ os.release.pretty_name }}</span></span>
+        </div>
+        <div class="setline" v-if="os && os.upgrading">
+          <span class="sc-row-label" data-testid="updates-os-upgrading">{{ $t('updates.osUpgrading', { target: os.target_name }) }}</span>
+        </div>
+        <div class="setline" v-else-if="os && os.reboot_pending">
+          <span class="sc-row-label" data-testid="updates-os-reboot">{{ $t('updates.osRebootPending') }}</span>
+        </div>
+        <div class="setline" v-else-if="os && os.target">
+          <span class="sc-row-label" data-testid="updates-os-upgrade">{{ $t('updates.osUpgradeAtNight', { target: os.target_name }) }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -80,6 +93,7 @@ export default {
       platformVersionAvailable: undefined,
       installerVersion: undefined,
       installerVersionAvailable: undefined,
+      os: undefined,
       platform: { progress: false, summary: '', percentage: 0, indeterminate: true },
       installer: { progress: false, summary: '', percentage: 0, indeterminate: true },
       loading: undefined
@@ -203,13 +217,15 @@ export default {
     versions (onComplete) {
       Promise.all([
         axios.get('/rest/app', { params: { app_id: 'platform' } }),
-        axios.get('/rest/installer/version')]
+        axios.get('/rest/installer/version'),
+        axios.get('/rest/os')]
       )
         .then((results) => {
           this.platformVersion = results[0].data.data.installed_version
           this.platformVersionAvailable = results[0].data.data.current_version
           this.installerVersion = results[1].data.data.installed_version
           this.installerVersionAvailable = results[1].data.data.store_version
+          this.os = results[2].data.data
           this.progressHide()
           if (onComplete) {
             onComplete()

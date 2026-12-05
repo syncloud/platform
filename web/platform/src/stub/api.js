@@ -430,6 +430,18 @@ export function mock () {
       this.get('/rest/installer/version', function (_schema, _request) {
         return new Response(200, {}, installer)
       })
+      this.get('/rest/os', function (_schema, _request) {
+        return new Response(200, {}, {
+          success: true,
+          data: {
+            release: { id: 'debian', version_id: '10', codename: 'buster', pretty_name: 'Debian GNU/Linux 10 (buster)' },
+            target: 'bookworm',
+            target_name: 'Debian GNU/Linux 12 (bookworm)',
+            upgrading: false,
+            reboot_pending: false
+          }
+        })
+      })
       this.post('/rest/app/upgrade', function (_schema, request) {
         state.installerIsRunning = true
         const attrs = JSON.parse(request.requestBody)

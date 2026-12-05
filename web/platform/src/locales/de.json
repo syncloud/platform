@@ -253,7 +253,11 @@
     "system": "System:",
     "installer": "Installer:",
     "upgradeTo": "Aktualisieren auf {version}",
-    "upgrading": "Wird aktualisiert"
+    "upgrading": "Wird aktualisiert",
+    "os": "Betriebssystem:",
+    "osUpgrading": "Upgrade auf {target} läuft",
+    "osRebootPending": "Aktualisiert, startet zum Abschließen neu",
+    "osUpgradeAtNight": "Wird nachts automatisch auf {target} aktualisiert"
   },
   "internalMemory": {
     "title": "Interner Speicher",

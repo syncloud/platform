@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 	"io"
 	"log"
+	"sync/atomic"
 )
 
 type UserConfig interface {
@@ -30,14 +31,15 @@ type ReleaseSource interface {
 }
 
 type Service struct {
-	userConfig UserConfig
-	redirect   RedirectConfig
-	idParser   identification.IdParser
-	netInfo    network.Interfaces
-	client     http.Client
-	version    version.Version
-	release    ReleaseSource
-	logger     *zap.Logger
+	userConfig      UserConfig
+	redirect        RedirectConfig
+	idParser        identification.IdParser
+	netInfo         network.Interfaces
+	client          http.Client
+	version         version.Version
+	release         ReleaseSource
+	osUpgradeTarget atomic.Value
+	logger          *zap.Logger
 }
 
 func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, release ReleaseSource, logger *zap.Logger) *Service {
@@ -194,8 +196,26 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 	}
 
 	url := fmt.Sprintf("%s/%s", r.redirect.ApiUrl(), "domain/update")
-	_, err = r.postAndCheck(url, request)
-	return err
+	body, err := r.postAndCheck(url, request)
+	if err != nil {
+		return err
+	}
+	var response DomainUpdateResponse
+	err = json.Unmarshal(*body, &response)
+	if err != nil {
+		return err
+	}
+	target := ""
+	if response.Data != nil && response.Data.OsUpgradeTarget != nil {
+		target = *response.Data.OsUpgradeTarget
+	}
+	r.osUpgradeTarget.Store(target)
+	return nil
+}
+
+func (r *Service) OsUpgradeTarget() string {
+	target, _ := r.osUpgradeTarget.Load().(string)
+	return target
 }
 
 func (r *Service) postAndCheck(url string, request interface{}) (*[]byte, error) {

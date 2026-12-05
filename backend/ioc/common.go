@@ -355,6 +355,22 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
+	err = c.Singleton(func(release *distro.ReleaseReader, executor *cli.ShellExecutor) *distro.Upgrader {
+		return distro.NewUpgrader(release, executor, distro.UpgradeBinary, distro.UpgradeWorkDir, logger)
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func() *distro.Disk { return distro.NewDisk() })
+	if err != nil {
+		return nil, err
+	}
+	err = c.Singleton(func(upgrader *distro.Upgrader, disk *distro.Disk, redirectService *redirect.Service, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.OsUpgradeJob {
+		return cron.NewOsUpgradeJob(upgrader, disk, redirectService, scheduler, provider, logger)
+	})
+	if err != nil {
+		return nil, err
+	}
 	err = c.Singleton(func(client *snap.SnapdHttpClient) *snap.Snapshots {
 		return snap.NewSnapshots(client, logger)
 	})
@@ -657,8 +673,8 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
-	err = c.Singleton(func(job1 *cron.CertificateJob, job2 *cron.ExternalAddressJob, job3 *cron.BackupJob, job4 *cron.TimeSyncJob, job5 *cron.SnapdUpgradeJob, job6 *cron.SnapshotsJob, job7 *cron.StorageCheckJob, userConfig *config.UserConfig) *cron.Cron {
-		return cron.New([]cron.Job{job1, job2, job3, job4, job5, job6, job7}, time.Minute*5, userConfig)
+	err = c.Singleton(func(job1 *cron.CertificateJob, job2 *cron.ExternalAddressJob, job3 *cron.BackupJob, job4 *cron.TimeSyncJob, job5 *cron.SnapdUpgradeJob, job6 *cron.SnapshotsJob, job7 *cron.StorageCheckJob, job8 *cron.OsUpgradeJob, userConfig *config.UserConfig) *cron.Cron {
+		return cron.New([]cron.Job{job1, job2, job3, job4, job5, job6, job7, job8}, time.Minute*5, userConfig)
 	})
 	if err != nil {
 		return nil, err

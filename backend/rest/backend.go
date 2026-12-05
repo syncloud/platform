@@ -14,6 +14,7 @@ import (
 	"github.com/syncloud/platform/auth"
 	"github.com/syncloud/platform/backup"
 	"github.com/syncloud/platform/config"
+	"github.com/syncloud/platform/distro"
 	"github.com/syncloud/platform/event"
 	"github.com/syncloud/platform/health"
 	"github.com/syncloud/platform/identification"
@@ -73,6 +74,7 @@ type Backend struct {
 	storageHealth   *storage.Health
 	storageChecks   *storage.Checks
 	storageAlerts   *storage.Alerts
+	osUpgrader      *distro.Upgrader
 	network         string
 	address         string
 	logger          *zap.Logger
@@ -94,6 +96,7 @@ func NewBackend(
 	storageHealth *storage.Health,
 	storageChecks *storage.Checks,
 	storageAlerts *storage.Alerts,
+	osUpgrader *distro.Upgrader,
 	logger *zap.Logger) *Backend {
 
 	return &Backend{
@@ -133,6 +136,7 @@ func NewBackend(
 		storageHealth:   storageHealth,
 		storageChecks:   storageChecks,
 		storageAlerts:   storageAlerts,
+		osUpgrader:      osUpgrader,
 		network:         network,
 		address:         address,
 		changesClient:   changesClient,
@@ -203,6 +207,7 @@ func (b *Backend) Start() error {
 	r.HandleFunc("/rest/backup/remove", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.BackupRemove))).Methods("POST")
 	r.HandleFunc("/rest/installer/upgrade", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.InstallerUpgrade))).Methods("POST")
 	r.HandleFunc("/rest/installer/version", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.InstallerVersion))).Methods("GET")
+	r.HandleFunc("/rest/os", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.OsStatus))).Methods("GET")
 	r.HandleFunc("/rest/installer/status", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.InstallerStatus))).Methods("GET")
 	r.HandleFunc("/rest/storage/boot_extend", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.StorageBootExtend))).Methods("POST")
 	r.HandleFunc("/rest/storage/boot/disk", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.StorageBootDisk))).Methods("GET")
@@ -579,6 +584,10 @@ func (b *Backend) App(req *http.Request) (interface{}, error) {
 
 func (b *Backend) InstallerVersion(_ *http.Request) (interface{}, error) {
 	return b.snapd.Installer()
+}
+
+func (b *Backend) OsStatus(_ *http.Request) (interface{}, error) {
+	return b.osUpgrader.Status()
 }
 
 func (b *Backend) InstallerStatus(_ *http.Request) (interface{}, error) {

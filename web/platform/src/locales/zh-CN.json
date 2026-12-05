@@ -253,7 +253,11 @@
     "system": "系统:",
     "installer": "安装器:",
     "upgradeTo": "升级到 {version}",
-    "upgrading": "升级中"
+    "upgrading": "升级中",
+    "os": "操作系统：",
+    "osUpgrading": "正在升级到 {target}",
+    "osRebootPending": "已升级，正在重启以完成",
+    "osUpgradeAtNight": "将在夜间自动升级到 {target}"
   },
   "internalMemory": {
     "title": "内部存储",

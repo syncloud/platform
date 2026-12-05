@@ -253,7 +253,11 @@
     "system": "システム:",
     "installer": "インストーラー:",
     "upgradeTo": "{version} にアップグレード",
-    "upgrading": "アップグレード中"
+    "upgrading": "アップグレード中",
+    "os": "オペレーティングシステム:",
+    "osUpgrading": "{target} へアップグレード中",
+    "osRebootPending": "アップグレード済み、完了のため再起動します",
+    "osUpgradeAtNight": "夜間に自動で {target} へアップグレードします"
   },
   "internalMemory": {
     "title": "内部ストレージ",

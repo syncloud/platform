@@ -18,5 +18,8 @@ done
 CGO_ENABLED=0 go build -o "${BIN}/login" ./cmd/login
 CGO_ENABLED=0 go build -o "${BIN}/stability" ./cmd/stability
 
+cd "${DIR}/os-upgrade"
+CGO_ENABLED=0 go build -o "${BIN}/os-upgrade" .
+
 cd "${DIR}/visual-diff"
 CGO_ENABLED=0 go build -o visual-diff ./cmd

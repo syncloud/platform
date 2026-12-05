@@ -253,7 +253,11 @@
     "system": "النظام:",
     "installer": "المثبت:",
     "upgradeTo": "الترقية إلى {version}",
-    "upgrading": "جارٍ الترقية"
+    "upgrading": "جارٍ الترقية",
+    "os": "نظام التشغيل:",
+    "osUpgrading": "جارٍ الترقية إلى {target}",
+    "osRebootPending": "تمت الترقية، جارٍ إعادة التشغيل للإكمال",
+    "osUpgradeAtNight": "تتم الترقية إلى {target} تلقائيًا في الليل"
   },
   "internalMemory": {
     "title": "الذاكرة الداخلية",
