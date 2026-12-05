@@ -699,3 +699,63 @@ test('Backup service error', async () => {
   expect(error).toBe('not ok')
   wrapper.unmount()
 })
+
+test('Non admin sees app actions when installer status is forbidden', async () => {
+  const showError = jest.fn()
+  const mockRouter = { push: jest.fn() }
+
+  const mock = new MockAdapter(axios)
+
+  mock.onGet('/rest/app').reply(function (_) {
+    return [200, {
+      data: {
+        app: { id: 'files', name: 'Files', required: false, ui: true, url: 'http://files.odroid-c2.syncloud.it' },
+        current_version: '2',
+        installed_version: '2'
+      },
+      success: true
+    }]
+  })
+
+  let statusCalls = 0
+  mock.onGet('/rest/installer/status').reply(function (_) {
+    statusCalls++
+    return [403, 'Forbidden']
+  })
+
+  const wrapper = mount(App,
+    {
+      attachTo: document.body,
+      global: {
+        stubs: {
+          Error: {
+            template: '<span/>',
+            methods: {
+              showAxios: showError
+            }
+          },
+          Dialog: {
+            template: '<span :id="id"><slot name="text"></slot></span>',
+            props: { id: String },
+            methods: {
+              show () {
+              }
+            }
+          }
+        },
+        mocks: {
+          $route: { path: '/app', query: { id: 'files' } },
+          $router: mockRouter
+        }
+      }
+    }
+  )
+
+  await flushPromises()
+
+  expect(statusCalls).toBe(1)
+  expect(wrapper.find('#progress').exists()).toBe(false)
+  expect(wrapper.find('#btn_open').exists()).toBe(true)
+  expect(showError).toHaveBeenCalledTimes(0)
+  wrapper.unmount()
+})

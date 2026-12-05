@@ -51,7 +51,7 @@ export function runAfterJobIsComplete (timeoutFunc, onComplete, onError, statusU
     .catch(err => {
       console.log('status err: ' + err)
       // Auth error means job is finished
-      if (err.response !== undefined && err.response.status === 401) {
+      if (err.response !== undefined && (err.response.status === 401 || err.response.status === 403)) {
         onComplete()
       } else {
         timeoutFunc(recheckFunc, recheckTimeout)
