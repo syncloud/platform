@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from datetime import datetime
 from os.path import dirname, join
 from subprocess import run
 
@@ -11,6 +12,8 @@ DIR = dirname(__file__)
 TMP_DIR = '/tmp/syncloud'
 DEVICE_PASSWORD = 'syncloud'
 UPGRADE_TIMEOUT = 60 * 60
+SSH_RETRIES = 4
+SSH_WINDOW_SECONDS = 30
 
 
 @pytest.fixture(scope="session")
@@ -19,10 +22,10 @@ def module_setup(request, device, project_dir):
     os.makedirs(os_upgrade_dir, exist_ok=True)
 
     def module_teardown():
-        device.run_ssh('journalctl > {0}/os-upgrade.journalctl.log'.format(TMP_DIR), throw=False)
-        device.run_ssh('journalctl -u platform-os-upgrade > {0}/os-upgrade.unit.log'.format(TMP_DIR), throw=False)
-        device.run_ssh('cp /var/log/dpkg.log {0}/dpkg.log'.format(TMP_DIR), throw=False)
-        device.run_ssh('systemctl --failed --no-legend > {0}/failed-units.log'.format(TMP_DIR), throw=False)
+        device.run_ssh('journalctl > {0}/os-upgrade.journalctl.log'.format(TMP_DIR), throw=False, retries=SSH_RETRIES)
+        device.run_ssh('journalctl -u platform-os-upgrade > {0}/os-upgrade.unit.log'.format(TMP_DIR), throw=False, retries=SSH_RETRIES)
+        device.run_ssh('cp /var/log/dpkg.log {0}/dpkg.log'.format(TMP_DIR), throw=False, retries=SSH_RETRIES)
+        device.run_ssh('systemctl --failed --no-legend > {0}/failed-units.log'.format(TMP_DIR), throw=False, retries=SSH_RETRIES)
         device.scp_from_device('{0}/*'.format(TMP_DIR), os_upgrade_dir)
         run('chmod -R a+r {0}'.format(os_upgrade_dir), shell=True)
 
@@ -30,7 +33,7 @@ def module_setup(request, device, project_dir):
 
 
 def os_status(device):
-    return json.loads(device.run_ssh('snap run platform.cli os status 2>>{0}/os-status.log'.format(TMP_DIR)))
+    return json.loads(device.run_ssh('snap run platform.cli os status 2>>{0}/os-status.log'.format(TMP_DIR), retries=SSH_RETRIES))
 
 
 def test_start(module_setup, device):
@@ -66,6 +69,22 @@ def test_upgrade(device):
     assert status['release']['pretty_name'] == 'Debian GNU/Linux 12 (bookworm)', status
     assert 'target' not in status, status
     assert status['reboot_pending'] is True, status
+
+
+def test_ssh_restarts_right_after_its_upgrade(device):
+    log = device.run_ssh("grep -E ' (upgrade|configure) openssh-server:' /var/log/dpkg.log", throw=True)
+    upgraded = None
+    windows = []
+    for line in log.splitlines():
+        fields = line.split()
+        moment = datetime.strptime(fields[0] + ' ' + fields[1], '%Y-%m-%d %H:%M:%S')
+        if fields[2] == 'upgrade':
+            upgraded = moment
+        if fields[2] == 'configure' and upgraded is not None:
+            windows.append((moment - upgraded).total_seconds())
+            upgraded = None
+    assert len(windows) == 2, log
+    assert max(windows) <= SSH_WINDOW_SECONDS, '{0}\n{1}'.format(windows, log)
 
 
 def test_platform_survives(device):

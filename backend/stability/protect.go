@@ -23,6 +23,9 @@ func DefaultProtect() Protect {
 			"init.scope",
 			"ssh.service",
 			"sshd.service",
+			"systemd-journald.service",
+			"platform-os-upgrade.service",
+			"platform-snapd-upgrade.service",
 		},
 	}
 }

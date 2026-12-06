@@ -14,6 +14,7 @@ type ExecutorStub struct {
 	unavailable string
 	stuck       bool
 	failOn      string
+	installed   []string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
@@ -41,6 +42,14 @@ func (e *ExecutorStub) Run(name string, arg ...string) error {
 
 func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 	e.calls = append(e.calls, strings.Join(append([]string{name}, arg...), " "))
+	if name == "dpkg-query" {
+		var lines []string
+		for _, pkg := range e.installed {
+			lines = append(lines, "ii  "+pkg)
+		}
+		lines = append(lines, "rc  openssh-sftp-server")
+		return []byte(strings.Join(lines, "\n") + "\n"), nil
+	}
 	if name == "systemctl" {
 		unit := arg[len(arg)-1]
 		for _, loaded := range e.loaded {
