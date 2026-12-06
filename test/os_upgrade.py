@@ -33,7 +33,8 @@ def module_setup(request, device, project_dir):
 
 
 def os_status(device):
-    return json.loads(device.run_ssh('snap run platform.cli os status 2>>{0}/os-status.log'.format(TMP_DIR), retries=SSH_RETRIES))
+    output = device.run_ssh('snap run platform.cli os status 2>>{0}/os-status.log'.format(TMP_DIR), retries=SSH_RETRIES)
+    return json.loads(output.strip().splitlines()[-1])
 
 
 def test_start(module_setup, device):
@@ -76,6 +77,8 @@ def test_ssh_restarts_right_after_its_upgrade(device):
     upgraded = None
     windows = []
     for line in log.splitlines():
+        if ' openssh-server:' not in line:
+            continue
         fields = line.split()
         moment = datetime.strptime(fields[0] + ' ' + fields[1], '%Y-%m-%d %H:%M:%S')
         if fields[2] == 'upgrade':
