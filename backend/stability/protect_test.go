@@ -20,3 +20,11 @@ func TestDefaultProtectMatchesByCgroupSubstring(t *testing.T) {
 	assert.True(t, p.IsProtected(Victim{Cgroup: "0::/system.slice/ssh.service"}))
 	assert.False(t, p.IsProtected(Victim{Cgroup: "0::/system.slice/snap.photoprism.web.service"}))
 }
+
+func TestDefaultProtectKeepsSystemUpgradesAndJournal(t *testing.T) {
+	p := DefaultProtect()
+	assert.True(t, p.IsProtected(Victim{Comm: "frontend", Cgroup: "0::/system.slice/platform-os-upgrade.service"}))
+	assert.True(t, p.IsProtected(Victim{Comm: "update-ca-certi", Cgroup: "1:name=systemd:/docker/x/system.slice/platform-os-upgrade.service"}))
+	assert.True(t, p.IsProtected(Victim{Comm: "upgrade.sh", Cgroup: "0::/system.slice/platform-snapd-upgrade.service"}))
+	assert.True(t, p.IsProtected(Victim{Comm: "systemd-journal", Cgroup: "0::/system.slice/systemd-journald.service"}))
+}

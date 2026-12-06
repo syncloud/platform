@@ -295,3 +295,38 @@ func TestRun_StopsLoadedAptUnits(t *testing.T) {
 		t.Fatalf("stopped a unit that is not loaded: %v", executor.calls)
 	}
 }
+
+func TestRun_UpgradesSshOnItsOwnFirst(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.installed = []string{"openssh-client", "openssh-server", "libc6"}
+	must(t, upgrade.Run())
+	if count(executor.calls, " install --only-upgrade --no-remove openssh-server openssh-client") != 2 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+	download := index(executor.calls, " full-upgrade --download-only")
+	ssh := index(executor.calls, " install --only-upgrade --no-remove openssh-server openssh-client")
+	upgradeIndex := index(executor.calls, " upgrade --without-new-pkgs")
+	if !(download < ssh && ssh < upgradeIndex) {
+		t.Fatalf("ssh must be upgraded after the download and before everything else: %v", executor.calls)
+	}
+}
+
+func TestRun_NoSshInstalled(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	must(t, upgrade.Run())
+	if index(executor.calls, " install --only-upgrade --no-remove") >= 0 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+}
+
+func TestRun_SshUpgradeFailureIsFatal(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.installed = []string{"openssh-server"}
+	executor.failOn = " install --only-upgrade --no-remove openssh-server"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if index(executor.calls, " upgrade --without-new-pkgs") >= 0 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+}

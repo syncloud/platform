@@ -13,6 +13,8 @@ const (
 	policy = "#!/bin/sh\ncase \"$1\" in\n  ssh|ssh.service) exit 0 ;;\nesac\nexit 101\n"
 )
 
+var sshPackages = []string{"openssh-server", "openssh-client", "openssh-sftp-server"}
+
 var aptUnits = []string{"apt-daily.timer", "apt-daily-upgrade.timer", "apt-daily.service", "apt-daily-upgrade.service", "unattended-upgrades.service"}
 
 var aptOptions = []string{
@@ -100,6 +102,10 @@ func (u *Upgrade) hop(from string, suite Suite) error {
 			return fmt.Errorf("unable to download %s from the archive: %w", suite.Codename, err)
 		}
 	}
+	err = u.upgradeSsh()
+	if err != nil {
+		return err
+	}
 	err = u.apt("upgrade", "--without-new-pkgs")
 	if err != nil {
 		return err
@@ -144,6 +150,31 @@ func (u *Upgrade) download(codename string, sources []string) error {
 		return fmt.Errorf("apt has no %s packages", codename)
 	}
 	return u.apt("full-upgrade", "--download-only")
+}
+
+func (u *Upgrade) upgradeSsh() error {
+	packages, err := u.executor.Output("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\n")
+	if err != nil {
+		return err
+	}
+	present := map[string]bool{}
+	for _, line := range strings.Split(string(packages), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[0] == "ii" {
+			present[fields[1]] = true
+		}
+	}
+	var installed []string
+	for _, name := range sshPackages {
+		if present[name] {
+			installed = append(installed, name)
+		}
+	}
+	if len(installed) == 0 {
+		return nil
+	}
+	u.logger.Printf("upgrading %s on its own", strings.Join(installed, " "))
+	return u.apt(append([]string{"install", "--only-upgrade", "--no-remove"}, installed...)...)
 }
 
 func (u *Upgrade) apt(arg ...string) error {
