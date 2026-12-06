@@ -284,11 +284,19 @@
     "title": "Updates",
     "check": "Check",
     "checkButton": "Check for updates",
-    "note": "Note: upgrade System first if available before upgrading Installer.",
     "system": "System:",
     "installer": "Installer:",
-    "upgradeTo": "Upgrade to {version}",
-    "upgrading": "Upgrading"
+    "available": "{version} available",
+    "upgrade": "Upgrade",
+    "upgrading": "Upgrading",
+    "os": "Operating system:",
+    "osUpgrading": "Upgrading to {target}",
+    "osRebootPending": "Upgraded, restarting to finish",
+    "osUpgradeAvailable": "{target} is available. The upgrade takes up to an hour and restarts the device.",
+    "osUpgradeNotYet": "{target} will be offered here once it has been tested on this type of device.",
+    "stepPlatform": "Upgrading System",
+    "stepInstaller": "Upgrading Installer",
+    "stepOs": "Upgrading the operating system, the device restarts when it finishes"
   },
   "internalMemory": {
     "title": "Internal Memory",

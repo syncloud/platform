@@ -249,11 +249,19 @@
     "title": "Actualizaciones",
     "check": "Comprobar",
     "checkButton": "Buscar actualizaciones",
-    "note": "Nota: actualiza el Sistema primero si está disponible antes de actualizar el Instalador.",
     "system": "Sistema:",
     "installer": "Instalador:",
-    "upgradeTo": "Actualizar a {version}",
-    "upgrading": "Actualizando"
+    "available": "{version} disponible",
+    "upgrade": "Actualizar",
+    "upgrading": "Actualizando",
+    "os": "Sistema operativo:",
+    "osUpgrading": "Actualizando a {target}",
+    "osRebootPending": "Actualizado, reiniciando para terminar",
+    "osUpgradeAvailable": "{target} está disponible. La actualización tarda hasta una hora y reinicia el dispositivo.",
+    "osUpgradeNotYet": "{target} se ofrecerá aquí cuando se haya probado en este tipo de dispositivo.",
+    "stepPlatform": "Actualizando el sistema",
+    "stepInstaller": "Actualizando el instalador",
+    "stepOs": "Actualizando el sistema operativo, el dispositivo se reiniciará al terminar"
   },
   "internalMemory": {
     "title": "Memoria interna",

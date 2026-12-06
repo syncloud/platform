@@ -1,0 +1,66 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type ExecutorStub struct {
+	root        string
+	calls       []string
+	loaded      []string
+	unavailable string
+	stuck       bool
+	failOn      string
+}
+
+func (e *ExecutorStub) Run(name string, arg ...string) error {
+	call := strings.Join(append([]string{name}, arg...), " ")
+	e.calls = append(e.calls, call)
+	if e.failOn != "" && strings.HasSuffix(call, e.failOn) {
+		return errors.New("failed: " + call)
+	}
+	if name != "apt-get" {
+		return nil
+	}
+	sources, err := os.ReadFile(filepath.Join(e.root, "etc/apt/sources.list"))
+	if err != nil {
+		return err
+	}
+	last := arg[len(arg)-1]
+	if last == "update" && e.unavailable != "" && strings.Contains(string(sources), e.unavailable) {
+		return errors.New("404 " + e.unavailable)
+	}
+	if last == "full-upgrade" && !e.stuck {
+		return writeRelease(e.root, suiteOf(string(sources)))
+	}
+	return nil
+}
+
+func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
+	e.calls = append(e.calls, strings.Join(append([]string{name}, arg...), " "))
+	if name == "systemctl" {
+		unit := arg[len(arg)-1]
+		for _, loaded := range e.loaded {
+			if loaded == unit {
+				return []byte("loaded\n"), nil
+			}
+		}
+		return []byte("not-found\n"), nil
+	}
+	sources, err := os.ReadFile(filepath.Join(e.root, "etc/apt/sources.list"))
+	if err != nil {
+		return nil, err
+	}
+	return []byte(" release v=1,o=Debian,a=stable,n=" + suiteOf(string(sources)) + ",l=Debian,c=main,b=amd64\n"), nil
+}
+
+func suiteOf(sources string) string {
+	return strings.Fields(sources)[2]
+}
+
+func writeRelease(root string, codename string) error {
+	return os.WriteFile(filepath.Join(root, "etc/os-release"), []byte("ID=debian\nVERSION_CODENAME="+codename+"\n"), 0644)
+}

@@ -249,11 +249,19 @@
     "title": "更新",
     "check": "检查",
     "checkButton": "检查更新",
-    "note": "注意:如有可用更新,请先升级系统,然后再升级安装器。",
     "system": "系统:",
     "installer": "安装器:",
-    "upgradeTo": "升级到 {version}",
-    "upgrading": "升级中"
+    "available": "{version} 可用",
+    "upgrade": "升级",
+    "upgrading": "升级中",
+    "os": "操作系统：",
+    "osUpgrading": "正在升级到 {target}",
+    "osRebootPending": "已升级，正在重启以完成",
+    "osUpgradeAvailable": "{target} 可用。升级最多需要一小时，完成后设备将重启。",
+    "osUpgradeNotYet": "{target} 在此类设备上测试完成后将在这里提供。",
+    "stepPlatform": "正在升级系统",
+    "stepInstaller": "正在升级安装程序",
+    "stepOs": "正在升级操作系统，完成后设备将重启"
   },
   "internalMemory": {
     "title": "内部存储",

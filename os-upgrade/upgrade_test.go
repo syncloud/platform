@@ -1,0 +1,297 @@
+package main
+
+import (
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func newUpgrade(t *testing.T, codename string) (*Upgrade, *ExecutorStub, string) {
+	return newUpgradeTo(t, codename, "bookworm")
+}
+
+func newUpgradeTo(t *testing.T, codename string, target string) (*Upgrade, *ExecutorStub, string) {
+	root := t.TempDir()
+	for _, dir := range []string{"etc/apt/sources.list.d", "usr/sbin", "var/lib/apt/lists/partial"} {
+		must(t, os.MkdirAll(filepath.Join(root, dir), 0755))
+	}
+	must(t, writeRelease(root, codename))
+	must(t, os.WriteFile(filepath.Join(root, "etc/apt/sources.list"), []byte("deb http://deb.debian.org/debian "+codename+" main\n"), 0644))
+	must(t, os.WriteFile(filepath.Join(root, "var/lib/apt/lists/old_Packages"), nil, 0644))
+	executor := &ExecutorStub{root: root}
+	marker := filepath.Join(root, "var/snap/platform/current/os-upgrade/reboot-pending")
+	return NewUpgrade(root, marker, target, executor, log.New(io.Discard, "", 0)), executor, root
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	must(t, err)
+	return string(content)
+}
+
+func exists(t *testing.T, path string) bool {
+	t.Helper()
+	_, err := os.Lstat(path)
+	if err == nil {
+		return true
+	}
+	if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return false
+}
+
+func index(calls []string, suffix string) int {
+	for i, call := range calls {
+		if strings.HasSuffix(call, suffix) {
+			return i
+		}
+	}
+	return -1
+}
+
+func count(calls []string, suffix string) int {
+	n := 0
+	for _, call := range calls {
+		if strings.HasSuffix(call, suffix) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestRun_BusterToBookworm(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "buster")
+	must(t, upgrade.Run())
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bookworm" {
+		t.Fatalf("codename %s", codename)
+	}
+	if !exists(t, upgrade.marker) {
+		t.Fatal("no reboot marker")
+	}
+	sources := read(t, filepath.Join(root, "etc/apt/sources.list"))
+	if !strings.Contains(sources, "bookworm-security") || strings.Contains(sources, "bullseye") {
+		t.Fatalf("sources %s", sources)
+	}
+	if exists(t, filepath.Join(root, "usr/sbin/policy-rc.d")) {
+		t.Fatal("policy-rc.d left behind")
+	}
+	if exists(t, filepath.Join(root, "var/lib/apt/lists/old_Packages")) {
+		t.Fatal("apt lists not cleared")
+	}
+	if count(executor.calls, " full-upgrade") != 2 || count(executor.calls, " full-upgrade --download-only") != 2 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+	configure := index(executor.calls, "dpkg --configure -a")
+	if configure < 0 || configure > index(executor.calls, " update") {
+		t.Fatalf("dpkg --configure -a must run before the first update: %v", executor.calls)
+	}
+}
+
+func TestRun_DownloadsBeforeInstalling(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	must(t, upgrade.Run())
+	download := index(executor.calls, " full-upgrade --download-only")
+	install := index(executor.calls, " upgrade --without-new-pkgs")
+	if download < 0 || install < download {
+		t.Fatalf("calls %v", executor.calls)
+	}
+	if count(executor.calls, " update") != 1 {
+		t.Fatalf("bullseye should take a single hop: %v", executor.calls)
+	}
+}
+
+func TestRun_KeepsConfigFiles(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	must(t, upgrade.Run())
+	for _, call := range executor.calls {
+		if strings.HasPrefix(call, "apt-get ") && !strings.Contains(call, "-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold") {
+			t.Fatalf("apt-get without conffile options: %s", call)
+		}
+	}
+}
+
+func TestRun_FallsBackToArchive(t *testing.T) {
+	upgrade, _, root := newUpgrade(t, "buster")
+	upgrade.executor.(*ExecutorStub).unavailable = "deb.debian.org/debian bullseye"
+	must(t, upgrade.Run())
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bookworm" {
+		t.Fatalf("codename %s", codename)
+	}
+	if !strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm") {
+		t.Fatal("not on bookworm sources")
+	}
+}
+
+func TestRun_StopsWhenBookwormIsUnavailable(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	executor.unavailable = "bookworm"
+	err := upgrade.Run()
+	if err == nil || !strings.Contains(err.Error(), "unable to download bookworm") {
+		t.Fatalf("error %v", err)
+	}
+	if index(executor.calls, " upgrade --without-new-pkgs") >= 0 {
+		t.Fatalf("installed without a complete download: %v", executor.calls)
+	}
+	if exists(t, upgrade.marker) || exists(t, filepath.Join(root, "usr/sbin/policy-rc.d")) {
+		t.Fatal("marker or policy-rc.d left after failure")
+	}
+}
+
+func TestRun_CleanFailureIsFatal(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.failOn = " clean"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if index(executor.calls, " update") >= 0 {
+		t.Fatalf("continued after clean failed: %v", executor.calls)
+	}
+}
+
+func TestRun_FailsWhenReleaseDoesNotChange(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.stuck = true
+	err := upgrade.Run()
+	if err == nil || !strings.Contains(err.Error(), "still on buster") {
+		t.Fatalf("error %v", err)
+	}
+	if exists(t, upgrade.marker) {
+		t.Fatal("marker written")
+	}
+}
+
+func TestRun_RefusesUnknownRelease(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "stretch")
+	err := upgrade.Run()
+	if err == nil || !strings.Contains(err.Error(), "no upgrade path from stretch to bookworm") {
+		t.Fatalf("error %v", err)
+	}
+	if len(executor.calls) != 0 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+}
+
+func TestRun_StopsAtTarget(t *testing.T) {
+	upgrade, executor, root := newUpgradeTo(t, "buster", "bullseye")
+	must(t, upgrade.Run())
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bullseye" {
+		t.Fatalf("codename %s", codename)
+	}
+	if count(executor.calls, " update") != 1 || !exists(t, upgrade.marker) {
+		t.Fatalf("calls %v", executor.calls)
+	}
+	if strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm") {
+		t.Fatal("went past the target")
+	}
+}
+
+func TestRun_RefusesTargetWithoutPath(t *testing.T) {
+	upgrade, executor, root := newUpgradeTo(t, "buster", "trixie")
+	err := upgrade.Run()
+	if err == nil || !strings.Contains(err.Error(), "no upgrade path from buster to trixie") {
+		t.Fatalf("error %v", err)
+	}
+	if len(executor.calls) != 0 || exists(t, filepath.Join(root, "usr/sbin/policy-rc.d")) || exists(t, upgrade.workDir) {
+		t.Fatalf("touched the system: %v", executor.calls)
+	}
+}
+
+func TestRun_RefusesOlderTarget(t *testing.T) {
+	upgrade, executor, _ := newUpgradeTo(t, "bookworm", "bullseye")
+	if upgrade.Run() == nil || len(executor.calls) != 0 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+}
+
+func TestRun_AlreadyOnTarget(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bookworm")
+	err := upgrade.Run()
+	if err == nil || !strings.Contains(err.Error(), "already on bookworm") || len(executor.calls) != 0 {
+		t.Fatalf("error %v calls %v", err, executor.calls)
+	}
+}
+
+func TestRun_RestoresExistingPolicy(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	installed := filepath.Join(root, "usr/sbin/policy-rc.d")
+	must(t, os.WriteFile(installed, []byte("#!/bin/sh\nexit 0\n"), 0755))
+	executor.failOn = "dpkg --configure -a"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if read(t, installed) != "#!/bin/sh\nexit 0\n" {
+		t.Fatal("original policy-rc.d not restored")
+	}
+	executor.failOn = ""
+	must(t, upgrade.Run())
+	if read(t, installed) != "#!/bin/sh\nexit 0\n" {
+		t.Fatal("original policy-rc.d not restored")
+	}
+}
+
+func TestRun_KeepsPolicySavedByInterruptedRun(t *testing.T) {
+	upgrade, _, root := newUpgrade(t, "bullseye")
+	installed := filepath.Join(root, "usr/sbin/policy-rc.d")
+	must(t, os.MkdirAll(upgrade.workDir, 0700))
+	must(t, os.WriteFile(filepath.Join(upgrade.workDir, "policy-rc.d"), []byte("original\n"), 0755))
+	must(t, os.WriteFile(installed, []byte(policy), 0755))
+	must(t, upgrade.Run())
+	if read(t, installed) != "original\n" {
+		t.Fatal("original policy-rc.d lost")
+	}
+}
+
+func TestRun_BlocksServiceRestartsExceptSsh(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	executor.failOn = "dpkg --configure -a"
+	installed := ""
+	upgrade.executor = &PolicyProbe{ExecutorStub: executor, path: filepath.Join(root, "usr/sbin/policy-rc.d"), seen: &installed}
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if installed != policy {
+		t.Fatalf("policy during upgrade %q", installed)
+	}
+}
+
+func TestRun_DisablesExtraSources(t *testing.T) {
+	upgrade, _, root := newUpgrade(t, "buster")
+	must(t, os.WriteFile(filepath.Join(root, "etc/apt/sources.list.d/docker.list"), []byte("deb x buster stable\n"), 0644))
+	must(t, upgrade.Run())
+	if exists(t, filepath.Join(root, "etc/apt/sources.list.d/docker.list")) {
+		t.Fatal("extra source still enabled")
+	}
+	if read(t, filepath.Join(upgrade.workDir, "sources.list.d.buster/docker.list")) != "deb x buster stable\n" {
+		t.Fatal("extra source not kept")
+	}
+}
+
+func TestRun_StopsLoadedAptUnits(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.loaded = []string{"apt-daily.timer", "unattended-upgrades.service"}
+	must(t, upgrade.Run())
+	if index(executor.calls, "systemctl stop apt-daily.timer") < 0 || index(executor.calls, "systemctl stop unattended-upgrades.service") < 0 {
+		t.Fatalf("calls %v", executor.calls)
+	}
+	if index(executor.calls, "systemctl stop apt-daily-upgrade.timer") >= 0 {
+		t.Fatalf("stopped a unit that is not loaded: %v", executor.calls)
+	}
+}

@@ -52,6 +52,14 @@ test('settings storage', async ({}, testInfo) => {
 test('settings updates', async ({}, testInfo) => {
   await settings(page, 'updates', testInfo)
   await expect(page.getByRole('heading', { name: 'Updates' })).toBeVisible()
+  const prettyName = ssh('. /etc/os-release && echo $PRETTY_NAME').trim()
+  await expect(page.getByTestId('updates-os-name')).toHaveText(prettyName)
+  if (prettyName.includes('(buster)')) {
+    await expect(page.getByTestId('updates-os-not-yet')).toContainText('Debian GNU/Linux 12 (bookworm)')
+    await expect(page.getByTestId('updates-os-upgrade')).toHaveCount(0)
+  } else {
+    await expect(page.getByTestId('updates-os-upgrade')).toHaveCount(0)
+  }
   await shoot(page, testInfo, 'settings_updates_unstable')
 })
 

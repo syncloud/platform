@@ -62,6 +62,7 @@ type FreeDomainUpdateRequest struct {
 	DkimKey         *string `json:"dkim_key,omitempty"`
 	PlatformVersion string  `json:"platform_version"`
 	Os              string  `json:"os"`
+	Kernel          string  `json:"kernel"`
 	WebProtocol     string  `json:"web_protocol"`
 	WebLocalPort    int     `json:"web_local_port"`
 	WebPort         *int    `json:"web_port,omitempty"`
@@ -90,4 +91,5 @@ type Domain struct {
 	WebProtocol      *string    `json:"web_protocol,omitempty"`
 	WebPort          *int       `json:"web_port,omitempty"`
 	WebLocalPort     *int       `json:"web_local_port,omitempty"`
+	OsUpgradeTarget  *string    `json:"os_upgrade_target,omitempty"`
 }

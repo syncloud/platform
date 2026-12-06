@@ -6,54 +6,41 @@
       <div id="block_updates">
         <div class="setline update-line">
           <span class="sc-row-label">{{ $t('updates.check') }}</span>
-          <s-button id="btn_check_updates" type="primary" :disabled="busy" @click="check">{{ $t('updates.checkButton') }}</s-button>
-        </div>
-        <div class="setline">
-          <span class="sc-row-label">{{ $t('updates.note') }}</span>
+          <s-button id="btn_check_updates" type="primary" :disabled="progress" @click="check">{{ $t('updates.checkButton') }}</s-button>
         </div>
 
         <div class="setline update-line">
           <span class="sc-row-label">{{ $t('updates.system') }} <span id="txt_platform_version">{{ platformVersion }}</span></span>
-          <s-button
-            v-if="!platform.progress && platformVersion !== platformVersionAvailable"
-            id="btn_platform_upgrade"
-            type="success"
-            :disabled="busy"
-            @click="upgradePlatform"
-          >
-            {{ $t('updates.upgradeTo', { version: platformVersionAvailable }) }}
-          </s-button>
-          <div class="update-progress" id="platform_progress" v-if="platform.progress">
-            <span class="update-progress-summary" id="platform_progress_summary">{{ platform.summary }}</span>
-            <s-progress
-              :percentage="platform.percentage"
-              :indeterminate="platform.indeterminate"
-              :show-text="false"
-              :stroke-width="6"
-            />
-          </div>
+          <span class="update-available" data-testid="updates-platform-available" v-if="platformAvailable">{{ $t('updates.available', { version: platformVersionAvailable }) }}</span>
         </div>
 
         <div class="setline update-line">
           <span class="sc-row-label">{{ $t('updates.installer') }} <span id="txt_installer_version">{{ installerVersion }}</span></span>
-          <s-button
-            v-if="!installer.progress && installerVersion !== installerVersionAvailable"
-            id="btn_installer_upgrade"
-            type="success"
-            :disabled="busy"
-            @click="upgradeInstaller"
-          >
-            {{ $t('updates.upgradeTo', { version: installerVersionAvailable }) }}
-          </s-button>
-          <div class="update-progress" id="installer_progress" v-if="installer.progress">
-            <span class="update-progress-summary" id="installer_progress_summary">{{ installer.summary }}</span>
-            <s-progress
-              :percentage="installer.percentage"
-              :indeterminate="installer.indeterminate"
-              :show-text="false"
-              :stroke-width="6"
-            />
+          <span class="update-available" data-testid="updates-installer-available" v-if="installerAvailable">{{ $t('updates.available', { version: installerVersionAvailable }) }}</span>
+        </div>
+
+        <div class="setline update-line" v-if="os">
+          <span class="sc-row-label">{{ $t('updates.os') }} <span data-testid="updates-os-name">{{ os.release.pretty_name }}</span></span>
+        </div>
+        <div class="setline" v-if="os && os.upgrading">
+          <span class="sc-row-label" data-testid="updates-os-upgrading">{{ $t('updates.osUpgrading', { target: os.target_name }) }}</span>
+        </div>
+        <div class="setline" v-else-if="os && os.reboot_pending">
+          <span class="sc-row-label" data-testid="updates-os-reboot">{{ $t('updates.osRebootPending') }}</span>
+        </div>
+        <div class="setline" v-else-if="os && os.target && os.allowed">
+          <span class="sc-row-label" data-testid="updates-os-upgrade">{{ $t('updates.osUpgradeAvailable', { target: os.target_name }) }}</span>
+        </div>
+        <div class="setline" v-else-if="os && os.target">
+          <span class="sc-row-label" data-testid="updates-os-not-yet">{{ $t('updates.osUpgradeNotYet', { target: os.target_name }) }}</span>
+        </div>
+
+        <div class="setline update-line update-action" v-if="progress || anyAvailable">
+          <div class="update-progress" data-testid="updates-progress" v-if="progress">
+            <span class="update-progress-summary" data-testid="updates-progress-summary">{{ summary }}</span>
+            <s-progress :percentage="20" :indeterminate="true" :show-text="false" :stroke-width="6" />
           </div>
+          <s-button v-else data-testid="updates-upgrade" type="success" @click="upgrade">{{ $t('updates.upgrade') }}</s-button>
         </div>
       </div>
     </div>
@@ -69,6 +56,8 @@ import * as Common from '../js/common.js'
 import Error from '../components/Error.vue'
 import Loading from '../util/loading'
 
+const UPGRADE_URL = '/rest/upgrade'
+
 export default {
   name: 'Updates',
   components: {
@@ -80,14 +69,36 @@ export default {
       platformVersionAvailable: undefined,
       installerVersion: undefined,
       installerVersionAvailable: undefined,
-      platform: { progress: false, summary: '', percentage: 0, indeterminate: true },
-      installer: { progress: false, summary: '', percentage: 0, indeterminate: true },
+      os: undefined,
+      progress: false,
+      step: undefined,
       loading: undefined
     }
   },
   computed: {
-    busy () {
-      return this.platform.progress || this.installer.progress
+    platformAvailable () {
+      return this.platformVersionAvailable !== undefined && this.platformVersion !== this.platformVersionAvailable
+    },
+    installerAvailable () {
+      return this.installerVersionAvailable !== undefined && this.installerVersion !== this.installerVersionAvailable
+    },
+    osAvailable () {
+      return this.os !== undefined && !!this.os.target && this.os.allowed && !this.os.upgrading && !this.os.reboot_pending
+    },
+    anyAvailable () {
+      return this.platformAvailable || this.installerAvailable || this.osAvailable
+    },
+    summary () {
+      if (this.step === 'platform') {
+        return this.$t('updates.stepPlatform')
+      }
+      if (this.step === 'installer') {
+        return this.$t('updates.stepInstaller')
+      }
+      if (this.step === 'os') {
+        return this.$t('updates.stepOs')
+      }
+      return this.$t('updates.upgrading')
     }
   },
   mounted () {
@@ -104,95 +115,50 @@ export default {
       }
     },
     onError (err) {
-      this.platform.progress = false
-      this.installer.progress = false
+      this.progress = false
       this.progressHide()
       this.$refs.error.showAxios(err)
     },
     resume () {
-      axios.get(Common.INSTALLER_STATUS_URL)
+      axios.get(UPGRADE_URL)
         .then(resp => {
-          const progress = resp.data.data.progress
-          if (progress && progress.platform) {
-            this.trackPlatform()
-          }
-        })
-        .catch(() => {})
-      axios.get(Common.JOB_STATUS_URL)
-        .then(resp => {
-          const job = resp.data.data
-          if (job.status !== 'Idle' && job.name === 'installer.upgrade') {
-            this.trackInstaller()
+          if (resp.data.data.running) {
+            this.track()
           }
         })
         .catch(() => {})
     },
-    trackPlatform () {
-      this.platform.progress = true
+    track () {
+      this.progress = true
       Common.runAfterJobIsComplete(
         setTimeout,
-        () => { this.platform.progress = false; this.versions() },
+        () => this.finished(),
         this.onError,
-        Common.INSTALLER_STATUS_URL,
+        UPGRADE_URL,
         (response) => {
-          const all = response.data.data.progress
-          const progress = all ? all.platform : undefined
-          if (!progress) {
+          const progress = response.data.data
+          if (progress.error) {
+            this.$refs.error.showAxios({ response: { status: 500, data: { message: progress.error } } })
+          }
+          if (!progress.running) {
             return false
           }
-          this.platform.progress = true
-          this.platform.summary = progress.summary
-          if (progress.indeterminate) {
-            this.platform.indeterminate = true
-            this.platform.percentage = 20
-          } else {
-            this.platform.indeterminate = false
-            this.platform.percentage = progress.percentage
-          }
+          this.step = progress.step
           return true
         }
       )
     },
-    trackInstaller () {
-      this.installer.progress = true
-      this.installer.indeterminate = true
-      this.installer.summary = this.$t('updates.upgrading')
-      Common.runAfterJobIsComplete(
-        setTimeout,
-        () => { this.installer.progress = false; this.versions() },
-        this.onError,
-        Common.JOB_STATUS_URL,
-        (response) => {
-          const job = response.data.data
-          if (job.status !== 'Idle' && job.name === 'installer.upgrade') {
-            this.installer.progress = true
-            this.installer.indeterminate = true
-            this.installer.summary = this.$t('updates.upgrading')
-            return true
-          }
-          return false
-        }
-      )
+    finished () {
+      this.progress = false
+      this.step = undefined
+      this.versions()
     },
-    upgradePlatform () {
-      this.platform.progress = true
-      this.platform.indeterminate = true
-      this.platform.percentage = 0
-      this.platform.summary = this.$t('updates.upgrading')
-      axios.post('/rest/app/upgrade', { app_id: 'platform' })
+    upgrade () {
+      this.progress = true
+      this.step = undefined
+      axios.post(UPGRADE_URL)
         .then((resp) => {
-          Common.checkForServiceError(resp.data, this.trackPlatform, this.onError)
-        })
-        .catch(this.onError)
-    },
-    upgradeInstaller () {
-      this.installer.progress = true
-      this.installer.indeterminate = true
-      this.installer.percentage = 0
-      this.installer.summary = this.$t('updates.upgrading')
-      axios.post('/rest/installer/upgrade')
-        .then((resp) => {
-          Common.checkForServiceError(resp.data, this.trackInstaller, this.onError)
+          Common.checkForServiceError(resp.data, this.track, this.onError)
         })
         .catch(this.onError)
     },
@@ -203,13 +169,15 @@ export default {
     versions (onComplete) {
       Promise.all([
         axios.get('/rest/app', { params: { app_id: 'platform' } }),
-        axios.get('/rest/installer/version')]
+        axios.get('/rest/installer/version'),
+        axios.get('/rest/os')]
       )
         .then((results) => {
           this.platformVersion = results[0].data.data.installed_version
           this.platformVersionAvailable = results[0].data.data.current_version
           this.installerVersion = results[1].data.data.installed_version
           this.installerVersionAvailable = results[1].data.data.store_version
+          this.os = results[2].data.data
           this.progressHide()
           if (onComplete) {
             onComplete()
@@ -233,9 +201,16 @@ export default {
 .update-line .el-button {
   min-width: 120px;
 }
+.update-action {
+  justify-content: flex-end;
+}
+.update-available {
+  color: var(--sc-muted);
+  font-size: 13px;
+}
 .update-progress {
   flex: 0 0 auto;
-  width: 120px;
+  width: 220px;
 }
 .update-progress-summary {
   display: block;

@@ -25,6 +25,7 @@ func main() {
 		loginCmd(userConfig, systemConfig),
 		proxyCmd(userConfig, systemConfig),
 		userCmd(userConfig, systemConfig),
+		osCmd(userConfig, systemConfig),
 	)
 
 	err := rootCmd.Execute()

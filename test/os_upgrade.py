@@ -1,0 +1,91 @@
+import json
+import os
+import time
+from os.path import dirname, join
+from subprocess import run
+
+import pytest
+from syncloudlib.integration.installer import local_install
+
+DIR = dirname(__file__)
+TMP_DIR = '/tmp/syncloud'
+DEVICE_PASSWORD = 'syncloud'
+UPGRADE_TIMEOUT = 60 * 60
+
+
+@pytest.fixture(scope="session")
+def module_setup(request, device, project_dir):
+    os_upgrade_dir = join(project_dir, 'artifact', 'os-upgrade')
+    os.makedirs(os_upgrade_dir, exist_ok=True)
+
+    def module_teardown():
+        device.run_ssh('journalctl > {0}/os-upgrade.journalctl.log'.format(TMP_DIR), throw=False)
+        device.run_ssh('journalctl -u platform-os-upgrade > {0}/os-upgrade.unit.log'.format(TMP_DIR), throw=False)
+        device.run_ssh('cp /var/log/dpkg.log {0}/dpkg.log'.format(TMP_DIR), throw=False)
+        device.run_ssh('systemctl --failed --no-legend > {0}/failed-units.log'.format(TMP_DIR), throw=False)
+        device.scp_from_device('{0}/*'.format(TMP_DIR), os_upgrade_dir)
+        run('chmod -R a+r {0}'.format(os_upgrade_dir), shell=True)
+
+    request.addfinalizer(module_teardown)
+
+
+def os_status(device):
+    return json.loads(device.run_ssh('snap run platform.cli os status 2>>{0}/os-status.log'.format(TMP_DIR)))
+
+
+def test_start(module_setup, device):
+    device.run_ssh('date', retries=100, throw=True)
+    device.run_ssh('mkdir -p {0}'.format(TMP_DIR), throw=True)
+    device.scp_to_device(DIR, '/', throw=True)
+    device.run_ssh('/test/install-snapd.sh', throw=True)
+    device.run_ssh('mkdir -p /etc/syncloud', throw=True)
+    device.scp_to_device(join(DIR, 'id.cfg'), '/etc/syncloud', throw=True)
+
+
+def test_install(device_host, app_archive_path):
+    local_install(device_host, DEVICE_PASSWORD, app_archive_path)
+
+
+def test_buster_offers_bookworm(device):
+    status = os_status(device)
+    assert status['release']['codename'] == 'buster', status
+    assert status['target'] == 'bookworm', status
+    assert status['upgrading'] is False, status
+    assert status['reboot_pending'] is False, status
+
+
+def test_upgrade(device):
+    device.run_ssh('snap run platform.cli os upgrade', throw=True)
+    deadline = time.time() + UPGRADE_TIMEOUT
+    status = os_status(device)
+    while status['upgrading']:
+        assert time.time() < deadline, status
+        time.sleep(30)
+        status = os_status(device)
+    assert status['release']['codename'] == 'bookworm', device.run_ssh('journalctl -u platform-os-upgrade | tail -50')
+    assert status['release']['pretty_name'] == 'Debian GNU/Linux 12 (bookworm)', status
+    assert 'target' not in status, status
+    assert status['reboot_pending'] is True, status
+
+
+def test_platform_survives(device):
+    services = ['api', 'backend', 'authelia', 'caddy', 'openldap']
+    for service in services:
+        state = device.run_ssh('systemctl is-active snap.platform.{0}'.format(service), throw=False).strip()
+        assert state == 'active', '{0}: {1}'.format(service, state)
+
+
+def test_snapd_still_works(device):
+    output = device.run_ssh('snap list platform', throw=True)
+    assert 'platform' in output, output
+
+
+def test_sources_are_bookworm(device):
+    sources = device.run_ssh('cat /etc/apt/sources.list', throw=True)
+    assert 'bookworm' in sources, sources
+    assert 'buster' not in sources and 'bullseye' not in sources, sources
+
+
+def test_no_upgrade_left(device):
+    output = device.run_ssh('snap run platform.cli os upgrade', throw=False)
+    assert 'has no upgrade' in output, output
