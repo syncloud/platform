@@ -109,7 +109,7 @@ func TestRun_DownloadsBeforeInstalling(t *testing.T) {
 	if download < 0 || install < download {
 		t.Fatalf("calls %v", executor.calls)
 	}
-	if count(executor.calls, " update") != 1 {
+	if count(executor.calls, " full-upgrade --download-only") != 1 {
 		t.Fatalf("bullseye should take a single hop: %v", executor.calls)
 	}
 }
@@ -195,7 +195,7 @@ func TestRun_StopsAtTarget(t *testing.T) {
 	if codename != "bullseye" {
 		t.Fatalf("codename %s", codename)
 	}
-	if count(executor.calls, " update") != 1 || !exists(t, upgrade.marker) {
+	if count(executor.calls, " full-upgrade --download-only") != 1 || !exists(t, upgrade.marker) {
 		t.Fatalf("calls %v", executor.calls)
 	}
 	if strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm") {
@@ -380,6 +380,112 @@ func TestRun_SshDependencyFailureIsFatal(t *testing.T) {
 		t.Fatal("expected failure")
 	}
 	if index(executor.ran, " install --only-upgrade --no-remove openssh-server") >= 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_RefreshesKeyringFromCurrentReleaseBeforeEachHop(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	must(t, upgrade.Run())
+	if strings.Join(executor.keyringFrom, " ") != "buster bullseye" {
+		t.Fatalf("keyring refreshed from %v", executor.keyringFrom)
+	}
+	keyring := index(executor.ran, " install --only-upgrade debian-archive-keyring")
+	download := index(executor.ran, " full-upgrade --download-only")
+	if keyring < 0 || keyring > download {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_KeyringFailureIsFatal(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.failOn = " install --only-upgrade debian-archive-keyring"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if index(executor.ran, " full-upgrade --download-only") >= 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_PutsCurrentSourcesBackWhenTargetIsUnavailable(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "buster")
+	must(t, os.WriteFile(filepath.Join(root, "etc/apt/sources.list"), []byte("deb http://archive.debian.org/debian bullseye main\n"), 0644))
+	executor.unavailable = "bullseye"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	sources := read(t, filepath.Join(root, "etc/apt/sources.list"))
+	if sources != "deb http://deb.debian.org/debian buster main\n" {
+		t.Fatalf("sources %q", sources)
+	}
+}
+
+func TestRun_PutsOriginalSourcesBackWhenOffline(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	must(t, os.WriteFile(filepath.Join(root, "etc/apt/sources.list"), []byte("deb http://mirror.local/debian bullseye main\n"), 0644))
+	executor.unavailable = "debian"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	sources := read(t, filepath.Join(root, "etc/apt/sources.list"))
+	if sources != "deb http://mirror.local/debian bullseye main\n" {
+		t.Fatalf("sources %q", sources)
+	}
+}
+
+func TestRun_KeepsTargetSourcesOnceInstalling(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	executor.failOn = " upgrade --without-new-pkgs"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if !strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm-security") {
+		t.Fatal("not on bookworm sources")
+	}
+}
+
+func TestRun_EnablesExtraSourcesAgainWhenNothingWasInstalled(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	must(t, os.WriteFile(filepath.Join(root, "etc/apt/sources.list.d/docker.list"), []byte("deb x bullseye stable\n"), 0644))
+	executor.unavailable = "bookworm"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if read(t, filepath.Join(root, "etc/apt/sources.list.d/docker.list")) != "deb x bullseye stable\n" {
+		t.Fatal("extra source not enabled again")
+	}
+}
+
+func TestRun_KeepsExtraSourcesDisabledOnceInstalling(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	must(t, os.WriteFile(filepath.Join(root, "etc/apt/sources.list.d/docker.list"), []byte("deb x bullseye stable\n"), 0644))
+	executor.failOn = " upgrade --without-new-pkgs"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if exists(t, filepath.Join(root, "etc/apt/sources.list.d/docker.list")) {
+		t.Fatal("old release source enabled on a half upgraded system")
+	}
+}
+
+func TestRun_StartsStoppedTimersAgainAfterFailure(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.loaded = []string{"apt-daily.timer", "apt-daily.service"}
+	executor.unavailable = "bookworm"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if index(executor.ran, "systemctl start apt-daily.timer") < 0 || index(executor.ran, "systemctl start apt-daily.service") >= 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_LeavesTimersStoppedAfterSuccess(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.loaded = []string{"apt-daily.timer"}
+	must(t, upgrade.Run())
+	if index(executor.ran, "systemctl start apt-daily.timer") >= 0 {
 		t.Fatalf("calls %v", executor.ran)
 	}
 }

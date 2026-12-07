@@ -8,15 +8,23 @@ type Suite struct {
 	Archive  []string
 }
 
-func NextSuite(codename string) (Suite, bool) {
+var releases = []string{"buster", "bullseye", "bookworm"}
+
+func ReleaseSuite(codename string) (Suite, bool) {
 	switch codename {
 	case "buster":
+		return Suite{
+			Codename: "buster",
+			Sources:  []string{"deb http://deb.debian.org/debian buster main"},
+			Archive:  []string{"deb http://archive.debian.org/debian buster main"},
+		}, true
+	case "bullseye":
 		return Suite{
 			Codename: "bullseye",
 			Sources:  []string{"deb http://deb.debian.org/debian bullseye main"},
 			Archive:  []string{"deb http://archive.debian.org/debian bullseye main"},
 		}, true
-	case "bullseye":
+	case "bookworm":
 		return Suite{
 			Codename: "bookworm",
 			Sources: []string{
@@ -25,6 +33,15 @@ func NextSuite(codename string) (Suite, bool) {
 				"deb http://deb.debian.org/debian-security bookworm-security main",
 			},
 		}, true
+	}
+	return Suite{}, false
+}
+
+func NextSuite(codename string) (Suite, bool) {
+	for i := 0; i+1 < len(releases); i++ {
+		if releases[i] == codename {
+			return ReleaseSuite(releases[i+1])
+		}
 	}
 	return Suite{}, false
 }

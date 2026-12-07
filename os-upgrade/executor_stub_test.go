@@ -18,6 +18,7 @@ type ExecutorStub struct {
 	pulled      []string
 	auto        []string
 	ran         []string
+	keyringFrom []string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
@@ -35,6 +36,9 @@ func (e *ExecutorStub) Run(name string, arg ...string) error {
 		return err
 	}
 	last := arg[len(arg)-1]
+	if last == "debian-archive-keyring" {
+		e.keyringFrom = append(e.keyringFrom, suiteOf(string(sources)))
+	}
 	if last == "update" && e.unavailable != "" && strings.Contains(string(sources), e.unavailable) {
 		return errors.New("404 " + e.unavailable)
 	}
