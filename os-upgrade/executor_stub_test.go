@@ -15,11 +15,15 @@ type ExecutorStub struct {
 	stuck       bool
 	failOn      string
 	installed   []string
+	pulled      []string
+	auto        []string
+	ran         []string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
 	call := strings.Join(append([]string{name}, arg...), " ")
 	e.calls = append(e.calls, call)
+	e.ran = append(e.ran, call)
 	if e.failOn != "" && strings.HasSuffix(call, e.failOn) {
 		return errors.New("failed: " + call)
 	}
@@ -49,6 +53,16 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 		}
 		lines = append(lines, "rc  openssh-sftp-server")
 		return []byte(strings.Join(lines, "\n") + "\n"), nil
+	}
+	if name == "apt-get" && arg[0] == "-s" {
+		var lines []string
+		for _, pkg := range append(append([]string{}, e.pulled...), arg[4:]...) {
+			lines = append(lines, "Inst "+pkg+" [1.0] (2.0 Debian:12/stable [amd64])")
+		}
+		return []byte(strings.Join(lines, "\n") + "\n"), nil
+	}
+	if name == "apt-mark" {
+		return []byte(strings.Join(e.auto, "\n") + "\n"), nil
 	}
 	if name == "systemctl" {
 		unit := arg[len(arg)-1]

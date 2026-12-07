@@ -300,7 +300,6 @@ local build(arch, testUI) = [{
              ],
              privileged: true,
            },
-         ] + (if testUI then [
            {
              name: 'test os-upgrade',
              image: 'python:' + python,
@@ -311,7 +310,6 @@ local build(arch, testUI) = [{
                'py.test -x -s os_upgrade.py --domain=buster-os-' + arch + ' --device-host=buster-os-' + arch + ' --app-archive-path=$APP_ARCHIVE_PATH --app=' + name,
              ],
            },
-         ] else []) + [
            {
              name: 'publish',
              image: publisher_image,
@@ -377,7 +375,7 @@ local build(arch, testUI) = [{
       ],
     }
     for distro in distros
-  ] + (if testUI then [
+  ] + [
     {
       name: 'buster-os-' + arch,
       image: 'syncloud/bootstrap-buster-' + arch + ':' + bootstrap,
@@ -389,7 +387,6 @@ local build(arch, testUI) = [{
         },
       ],
     },
-  ] else []) + [
     {
       name: 'api.redirect',
       image: 'syncloud/redirect-test-' + arch,

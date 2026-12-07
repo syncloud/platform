@@ -300,22 +300,22 @@ func TestRun_UpgradesSshOnItsOwnFirst(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "buster")
 	executor.installed = []string{"openssh-client", "openssh-server", "libc6"}
 	must(t, upgrade.Run())
-	if count(executor.calls, " install --only-upgrade --no-remove openssh-server openssh-client") != 2 {
-		t.Fatalf("calls %v", executor.calls)
+	if count(executor.ran, " install --only-upgrade --no-remove openssh-server openssh-client") != 2 {
+		t.Fatalf("calls %v", executor.ran)
 	}
-	download := index(executor.calls, " full-upgrade --download-only")
-	ssh := index(executor.calls, " install --only-upgrade --no-remove openssh-server openssh-client")
-	upgradeIndex := index(executor.calls, " upgrade --without-new-pkgs")
+	download := index(executor.ran, " full-upgrade --download-only")
+	ssh := index(executor.ran, " install --only-upgrade --no-remove openssh-server openssh-client")
+	upgradeIndex := index(executor.ran, " upgrade --without-new-pkgs")
 	if !(download < ssh && ssh < upgradeIndex) {
-		t.Fatalf("ssh must be upgraded after the download and before everything else: %v", executor.calls)
+		t.Fatalf("ssh must be upgraded after the download and before everything else: %v", executor.ran)
 	}
 }
 
 func TestRun_NoSshInstalled(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "bullseye")
 	must(t, upgrade.Run())
-	if index(executor.calls, " install --only-upgrade --no-remove") >= 0 {
-		t.Fatalf("calls %v", executor.calls)
+	if index(executor.ran, " install --only-upgrade --no-remove") >= 0 {
+		t.Fatalf("calls %v", executor.ran)
 	}
 }
 
@@ -328,5 +328,58 @@ func TestRun_SshUpgradeFailureIsFatal(t *testing.T) {
 	}
 	if index(executor.calls, " upgrade --without-new-pkgs") >= 0 {
 		t.Fatalf("calls %v", executor.calls)
+	}
+}
+
+func TestRun_UpgradesSshDependenciesBeforeSsh(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.installed = []string{"openssh-server", "libc6", "locales"}
+	executor.pulled = []string{"libc6", "locales", "libssl3"}
+	executor.auto = []string{"libc6", "libfoo"}
+	must(t, upgrade.Run())
+	dependencies := index(executor.ran, " install --no-remove libc6 locales libssl3")
+	marks := index(executor.ran, "apt-mark auto libc6 libssl3")
+	ssh := index(executor.ran, " install --only-upgrade --no-remove openssh-server")
+	if dependencies < 0 || marks < 0 || ssh < 0 || !(dependencies < marks && marks < ssh) {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_SshWithoutNewDependencies(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.installed = []string{"openssh-server"}
+	must(t, upgrade.Run())
+	if index(executor.ran, " install --only-upgrade --no-remove openssh-server") < 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	for _, call := range executor.ran {
+		if strings.HasPrefix(call, "apt-mark") || strings.Contains(call, " install --no-remove ") {
+			t.Fatalf("calls %v", executor.ran)
+		}
+	}
+}
+
+func TestRun_KeepsManualMarkOfSshDependencies(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.installed = []string{"openssh-server", "locales"}
+	executor.pulled = []string{"locales"}
+	must(t, upgrade.Run())
+	for _, call := range executor.ran {
+		if strings.HasPrefix(call, "apt-mark") {
+			t.Fatalf("calls %v", executor.ran)
+		}
+	}
+}
+
+func TestRun_SshDependencyFailureIsFatal(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.installed = []string{"openssh-server", "libc6"}
+	executor.pulled = []string{"libc6"}
+	executor.failOn = " install --no-remove libc6"
+	if upgrade.Run() == nil {
+		t.Fatal("expected failure")
+	}
+	if index(executor.ran, " install --only-upgrade --no-remove openssh-server") >= 0 {
+		t.Fatalf("calls %v", executor.ran)
 	}
 }

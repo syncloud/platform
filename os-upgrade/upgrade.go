@@ -173,8 +173,56 @@ func (u *Upgrade) upgradeSsh() error {
 	if len(installed) == 0 {
 		return nil
 	}
+	err = u.upgradeSshDependencies(installed, present)
+	if err != nil {
+		return err
+	}
 	u.logger.Printf("upgrading %s on its own", strings.Join(installed, " "))
 	return u.apt(append([]string{"install", "--only-upgrade", "--no-remove"}, installed...)...)
+}
+
+func (u *Upgrade) upgradeSshDependencies(installed []string, present map[string]bool) error {
+	simulation, err := u.executor.Output("apt-get", append([]string{"-s", "install", "--only-upgrade", "--no-remove"}, installed...)...)
+	if err != nil {
+		return err
+	}
+	ssh := map[string]bool{}
+	for _, name := range sshPackages {
+		ssh[name] = true
+	}
+	var dependencies []string
+	for _, line := range strings.Split(string(simulation), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "Inst" && !ssh[fields[1]] {
+			dependencies = append(dependencies, fields[1])
+		}
+	}
+	if len(dependencies) == 0 {
+		return nil
+	}
+	marked, err := u.executor.Output("apt-mark", "showauto")
+	if err != nil {
+		return err
+	}
+	auto := map[string]bool{}
+	for _, name := range strings.Fields(string(marked)) {
+		auto[name] = true
+	}
+	u.logger.Printf("upgrading ssh dependencies %s first", strings.Join(dependencies, " "))
+	err = u.apt(append([]string{"install", "--no-remove"}, dependencies...)...)
+	if err != nil {
+		return err
+	}
+	var restore []string
+	for _, name := range dependencies {
+		if auto[name] || !present[name] {
+			restore = append(restore, name)
+		}
+	}
+	if len(restore) == 0 {
+		return nil
+	}
+	return u.executor.Run("apt-mark", append([]string{"auto"}, restore...)...)
 }
 
 func (u *Upgrade) apt(arg ...string) error {
