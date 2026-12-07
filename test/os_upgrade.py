@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 import time
+import urllib.request
 from datetime import datetime
 from os.path import dirname, join
 from subprocess import run
@@ -14,6 +16,9 @@ DEVICE_PASSWORD = 'syncloud'
 UPGRADE_TIMEOUT = 60 * 60
 SSH_RETRIES = 4
 SSH_WINDOW_SECONDS = 30
+OLD_KEYRING = 'debian-archive-keyring_2019.1_all.deb'
+OLD_KEYRING_URL = 'https://snapshot.debian.org/file/725544d25979021dc1fb8b7e05e0119f47e77eda/' + OLD_KEYRING
+OLD_KEYRING_SHA256 = '9cefd8917f3d97a999c136aa87f04a3024408b5bc1de470de7d6dfa5e4bd4361'
 
 
 @pytest.fixture(scope="session")
@@ -48,6 +53,20 @@ def test_start(module_setup, device):
 
 def test_install(device_host, app_archive_path):
     local_install(device_host, DEVICE_PASSWORD, app_archive_path)
+
+
+def test_keyring_as_old_as_the_first_images(device, project_dir):
+    local = join(project_dir, 'artifact', OLD_KEYRING)
+    urllib.request.urlretrieve(OLD_KEYRING_URL, local)
+    with open(local, 'rb') as f:
+        assert hashlib.sha256(f.read()).hexdigest() == OLD_KEYRING_SHA256
+    device.scp_to_device(local, TMP_DIR, throw=True)
+    os.remove(local)
+    device.run_ssh('dpkg --purge --force-depends debian-archive-keyring', throw=True)
+    device.run_ssh('dpkg -i {0}/{1}'.format(TMP_DIR, OLD_KEYRING), throw=True)
+    keys = device.run_ssh('ls /etc/apt/trusted.gpg.d', throw=True)
+    assert 'buster' in keys, keys
+    assert 'bullseye' not in keys, keys
 
 
 def test_buster_offers_bookworm(device):

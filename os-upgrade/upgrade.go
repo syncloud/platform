@@ -26,13 +26,18 @@ var aptOptions = []string{
 }
 
 type Upgrade struct {
-	root     string
-	workDir  string
-	marker   string
-	target   string
-	release  *OsRelease
-	executor Executor
-	logger   *log.Logger
+	root       string
+	workDir    string
+	marker     string
+	target     string
+	release    *OsRelease
+	executor   Executor
+	logger     *log.Logger
+	original   []byte
+	settled    []string
+	installing bool
+	disabled   []string
+	stopped    []string
 }
 
 func NewUpgrade(root string, marker string, target string, executor Executor, logger *log.Logger) *Upgrade {
@@ -60,12 +65,21 @@ func (u *Upgrade) Run() (err error) {
 	if err != nil {
 		return err
 	}
+	u.original, err = os.ReadFile(u.sourcesPath())
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	err = u.installPolicy()
 	if err != nil {
 		return err
 	}
 	defer func() {
 		err = errors.Join(err, u.restorePolicy())
+	}()
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, u.restoreAfterFailure())
+		}
 	}()
 	err = u.disableExtraSources()
 	if err != nil {
@@ -91,17 +105,29 @@ func (u *Upgrade) Run() (err error) {
 
 func (u *Upgrade) hop(from string, suite Suite) error {
 	u.logger.Printf("=== %s -> %s", from, suite.Codename)
-	err := u.download(suite.Codename, suite.Sources)
-	if err != nil {
-		if len(suite.Archive) == 0 {
-			return fmt.Errorf("unable to download %s: %w", suite.Codename, err)
-		}
-		u.logger.Printf("unable to download %s (%v), trying the archive", suite.Codename, err)
-		err = u.download(suite.Codename, suite.Archive)
-		if err != nil {
-			return fmt.Errorf("unable to download %s from the archive: %w", suite.Codename, err)
-		}
+	current, found := ReleaseSuite(from)
+	if !found {
+		return fmt.Errorf("no sources for %s", from)
 	}
+	lines, err := u.useSuite(current)
+	if err != nil {
+		return err
+	}
+	u.settled = lines
+	err = u.apt("install", "--only-upgrade", "debian-archive-keyring")
+	if err != nil {
+		return err
+	}
+	lines, err = u.useSuite(suite)
+	if err != nil {
+		return err
+	}
+	err = u.apt("full-upgrade", "--download-only")
+	if err != nil {
+		return fmt.Errorf("unable to download %s: %w", suite.Codename, err)
+	}
+	u.settled = lines
+	u.installing = true
 	err = u.upgradeSsh()
 	if err != nil {
 		return err
@@ -125,8 +151,24 @@ func (u *Upgrade) hop(from string, suite Suite) error {
 	return nil
 }
 
-func (u *Upgrade) download(codename string, sources []string) error {
-	err := os.WriteFile(filepath.Join(u.root, "etc/apt/sources.list"), []byte(strings.Join(sources, "\n")+"\n"), 0644)
+func (u *Upgrade) useSuite(suite Suite) ([]string, error) {
+	err := u.lists(suite.Codename, suite.Sources)
+	if err == nil {
+		return suite.Sources, nil
+	}
+	if len(suite.Archive) == 0 {
+		return nil, fmt.Errorf("unable to download %s: %w", suite.Codename, err)
+	}
+	u.logger.Printf("unable to download %s (%v), trying the archive", suite.Codename, err)
+	err = u.lists(suite.Codename, suite.Archive)
+	if err != nil {
+		return nil, fmt.Errorf("unable to download %s from the archive: %w", suite.Codename, err)
+	}
+	return suite.Archive, nil
+}
+
+func (u *Upgrade) lists(codename string, sources []string) error {
+	err := os.WriteFile(u.sourcesPath(), []byte(strings.Join(sources, "\n")+"\n"), 0644)
 	if err != nil {
 		return err
 	}
@@ -149,7 +191,27 @@ func (u *Upgrade) download(codename string, sources []string) error {
 	if !strings.Contains(string(policy), "n="+codename+",") {
 		return fmt.Errorf("apt has no %s packages", codename)
 	}
-	return u.apt("full-upgrade", "--download-only")
+	return nil
+}
+
+func (u *Upgrade) restoreAfterFailure() error {
+	var errs []error
+	if u.settled != nil {
+		errs = append(errs, os.WriteFile(u.sourcesPath(), []byte(strings.Join(u.settled, "\n")+"\n"), 0644))
+	} else if u.original != nil {
+		errs = append(errs, os.WriteFile(u.sourcesPath(), u.original, 0644))
+	}
+	if !u.installing {
+		errs = append(errs, u.enableExtraSources())
+	}
+	for _, unit := range u.stopped {
+		errs = append(errs, u.executor.Run("systemctl", "start", unit))
+	}
+	return errors.Join(errs...)
+}
+
+func (u *Upgrade) sourcesPath() string {
+	return filepath.Join(u.root, "etc/apt/sources.list")
 }
 
 func (u *Upgrade) upgradeSsh() error {
@@ -297,6 +359,18 @@ func (u *Upgrade) disableExtraSources() error {
 		if err != nil {
 			return err
 		}
+		u.disabled = append(u.disabled, filepath.Join(disabled, entry.Name()))
+	}
+	return nil
+}
+
+func (u *Upgrade) enableExtraSources() error {
+	dir := filepath.Join(u.root, "etc/apt/sources.list.d")
+	for _, path := range u.disabled {
+		err := move(path, filepath.Join(dir, filepath.Base(path)))
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -313,6 +387,9 @@ func (u *Upgrade) stopAptUnits() error {
 		err = u.executor.Run("systemctl", "stop", unit)
 		if err != nil {
 			return err
+		}
+		if strings.HasSuffix(unit, ".timer") {
+			u.stopped = append(u.stopped, unit)
 		}
 	}
 	return nil
