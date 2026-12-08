@@ -210,6 +210,7 @@
     "title": "Llaves de acceso",
     "hint": "Las llaves de acceso te permiten iniciar sesión sin contraseña. Elimina la que esté en un dispositivo perdido o que ya no uses. Para añadir una, inicia sesión con tu contraseña en el dispositivo y guárdala cuando se te pida.",
     "none": "Aún no hay llaves de acceso",
+    "add": "Añadir llave de acceso",
     "added": "Añadida {date}",
     "lastUsed": "último uso {date}",
     "neverUsed": "nunca usada",

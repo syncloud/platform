@@ -968,9 +968,7 @@ func (b *Backend) SetTwoFactorSettings(req *http.Request) (interface{}, error) {
 		return nil, errors.New("bad request")
 	}
 	b.userConfig.SetTwoFactorEnabled(request.Enabled)
-	if request.Enabled {
-		_ = b.totp.ResetAll()
-	}
+	_ = b.totp.ResetAll()
 	err = b.authelia.InitConfig()
 	if err != nil {
 		return nil, fmt.Errorf("unable to apply 2FA settings: %w", err)

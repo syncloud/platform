@@ -29,3 +29,24 @@ func (c *LdapClient) Connect() (*ldap.Conn, error) {
 func (c *LdapClient) Disconnect(conn *ldap.Conn) {
 	conn.Close()
 }
+
+func (c *LdapClient) Email(username string) (string, error) {
+	conn, err := c.Connect()
+	if err != nil {
+		return "", err
+	}
+	defer c.Disconnect(conn)
+	result, err := conn.Search(ldap.NewSearchRequest(
+		fmt.Sprintf("ou=users,%s", Domain),
+		ldap.ScopeSingleLevel, ldap.NeverDerefAliases, 1, 0, false,
+		fmt.Sprintf("(cn=%s)", ldap.EscapeFilter(username)),
+		[]string{"mail"}, nil,
+	))
+	if err != nil {
+		return "", fmt.Errorf("ldap mail search: %w", err)
+	}
+	if len(result.Entries) == 0 {
+		return "", fmt.Errorf("user not found: %s", username)
+	}
+	return result.Entries[0].GetAttributeValue("mail"), nil
+}

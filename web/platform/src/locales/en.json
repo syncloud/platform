@@ -245,6 +245,7 @@
     "title": "Passkeys",
     "hint": "Passkeys sign you in without a password. Remove one that is on a lost device or that you no longer use. To add a passkey, sign in with your password on the device and save one when asked.",
     "none": "No passkeys yet",
+    "add": "Add passkey",
     "added": "Added {date}",
     "lastUsed": "last used {date}",
     "neverUsed": "never used",

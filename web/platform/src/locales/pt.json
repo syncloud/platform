@@ -210,6 +210,7 @@
     "title": "Chaves de acesso",
     "hint": "As chaves de acesso permitem entrar sem senha. Remova a que estiver num dispositivo perdido ou que já não usa. Para adicionar uma, entre com a sua senha no dispositivo e guarde-a quando for pedido.",
     "none": "Ainda não há chaves de acesso",
+    "add": "Adicionar chave de acesso",
     "added": "Adicionada em {date}",
     "lastUsed": "último uso em {date}",
     "neverUsed": "nunca usada",

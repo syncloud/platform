@@ -2,14 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path"
 
-	"github.com/go-ldap/ldap/v3"
 	"github.com/syncloud/platform/auth"
 	"github.com/syncloud/platform/cli"
 	zaplog "github.com/syncloud/platform/log"
@@ -18,13 +16,11 @@ import (
 
 type LoginService struct {
 	totp      *auth.TOTP
+	passkeys  *auth.Passkeys
 	elevation *auth.ElevationCode
+	ldap      *auth.LdapClient
+	session   *AutheliaSession
 	logger    *zap.Logger
-}
-
-type CredentialsRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
 }
 
 type Response struct {
@@ -33,49 +29,27 @@ type Response struct {
 	Message string      `json:"message,omitempty"`
 }
 
-func authenticateLDAP(username, password string) (string, error) {
-	conn, err := ldap.DialURL("ldap://localhost:389")
-	if err != nil {
-		return "", fmt.Errorf("ldap connect: %w", err)
-	}
-	defer conn.Close()
-	dn := fmt.Sprintf("cn=%s,ou=users,%s", username, auth.Domain)
-	err = conn.Bind(dn, password)
-	if err != nil {
-		return "", fmt.Errorf("invalid credentials")
-	}
-	result, err := conn.Search(ldap.NewSearchRequest(dn, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 0, false, "(objectClass=*)", []string{"mail"}, nil))
-	if err != nil || len(result.Entries) == 0 {
-		return "", fmt.Errorf("ldap lookup: %w", err)
-	}
-	return result.Entries[0].GetAttributeValue("mail"), nil
-}
-
-func (s *LoginService) authenticate(w http.ResponseWriter, r *http.Request) (*CredentialsRequest, string, bool) {
+func (s *LoginService) authenticate(w http.ResponseWriter, r *http.Request) (string, int, bool) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return nil, "", false
+		return "", 0, false
 	}
-	var req CredentialsRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Username == "" || req.Password == "" {
-		writeError(w, "username and password are required", http.StatusBadRequest)
-		return nil, "", false
-	}
-	email, err := authenticateLDAP(req.Username, req.Password)
+	username, level, err := s.session.User(r)
 	if err != nil {
-		writeError(w, "invalid credentials", http.StatusUnauthorized)
-		return nil, "", false
+		s.logger.Info("rejecting unauthenticated request", zap.Error(err))
+		writeError(w, "not authenticated", http.StatusUnauthorized)
+		return "", 0, false
 	}
-	return &req, email, true
+	return username, level, true
 }
 
 func (s *LoginService) handleTOTPStatus(w http.ResponseWriter, r *http.Request) {
-	req, _, ok := s.authenticate(w, r)
+	username, _, ok := s.authenticate(w, r)
 	if !ok {
 		return
 	}
 
-	configured, err := s.totp.Has(req.Username)
+	configured, err := s.totp.Has(username)
 	if err != nil {
 		s.logger.Error("TOTP status check failed", zap.Error(err))
 		writeError(w, "failed to check TOTP status", http.StatusInternalServerError)
@@ -84,14 +58,42 @@ func (s *LoginService) handleTOTPStatus(w http.ResponseWriter, r *http.Request) 
 	writeSuccess(w, map[string]bool{"configured": configured})
 }
 
+func (s *LoginService) hasSecondFactor(username string) (bool, error) {
+	totp, err := s.totp.Has(username)
+	if err != nil {
+		return false, err
+	}
+	if totp {
+		return true, nil
+	}
+	return s.passkeys.Has(username)
+}
+
+func (s *LoginService) enrollmentAllowed(w http.ResponseWriter, username string, level int) bool {
+	configured, err := s.hasSecondFactor(username)
+	if err != nil {
+		s.logger.Error("second factor check failed", zap.Error(err))
+		writeError(w, "failed to check second factor", http.StatusInternalServerError)
+		return false
+	}
+	if configured && level < 2 {
+		writeError(w, "second factor already configured, re-authenticate", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
 func (s *LoginService) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
-	req, _, ok := s.authenticate(w, r)
+	username, level, ok := s.authenticate(w, r)
 	if !ok {
 		return
 	}
+	if !s.enrollmentAllowed(w, username, level) {
+		return
+	}
 
-	s.logger.Info("generating TOTP", zap.String("username", req.Username))
-	uri, err := s.totp.Generate(req.Username)
+	s.logger.Info("generating TOTP", zap.String("username", username))
+	uri, err := s.totp.Generate(username)
 	if err != nil {
 		s.logger.Error("TOTP generation failed", zap.Error(err))
 		writeError(w, "failed to generate TOTP", http.StatusInternalServerError)
@@ -101,18 +103,24 @@ func (s *LoginService) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *LoginService) handlePasskeyElevation(w http.ResponseWriter, r *http.Request) {
-	req, email, ok := s.authenticate(w, r)
+	username, level, ok := s.authenticate(w, r)
 	if !ok {
 		return
 	}
-	if email == "" {
-		writeError(w, "user has no email", http.StatusBadRequest)
+	if !s.enrollmentAllowed(w, username, level) {
+		return
+	}
+
+	email, err := s.ldap.Email(username)
+	if err != nil {
+		s.logger.Error("email lookup failed", zap.String("username", username), zap.Error(err))
+		writeError(w, "failed to look up email", http.StatusInternalServerError)
 		return
 	}
 
 	code, err := s.elevation.Read(email)
 	if err != nil {
-		s.logger.Error("elevation code read failed", zap.String("username", req.Username), zap.Error(err))
+		s.logger.Error("elevation code read failed", zap.String("username", username), zap.Error(err))
 		writeError(w, "failed to read elevation code", http.StatusInternalServerError)
 		return
 	}
@@ -143,7 +151,10 @@ func main() {
 
 	svc := &LoginService{
 		totp:      auth.NewTOTP(executor, dataDir, logger),
+		passkeys:  auth.NewPasskeys(dataDir),
 		elevation: auth.NewElevationCode(path.Join(dataDir, "authelia-notification.txt")),
+		ldap:      auth.NewLdapClient(),
+		session:   NewAutheliaSession(path.Join(dataDir, "authelia-internal.socket")),
 		logger:    logger,
 	}
 

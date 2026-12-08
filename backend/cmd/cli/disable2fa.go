@@ -17,9 +17,12 @@ func disable2faCmd(userConfig *string, systemConfig *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return c.Call(func(configuration *config.UserConfig, authelia *auth.Authelia) {
+			return c.Call(func(configuration *config.UserConfig, authelia *auth.Authelia, totp *auth.TOTP) {
 				configuration.SetTwoFactorEnabled(false)
 				fmt.Println("2FA disabled in config")
+				if err := totp.ResetAll(); err != nil {
+					fmt.Printf("warning: unable to clear TOTP configurations: %v\n", err)
+				}
 				err := authelia.InitConfig()
 				if err != nil {
 					fmt.Printf("warning: unable to regenerate authelia config: %v\n", err)
