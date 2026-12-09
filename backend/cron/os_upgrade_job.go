@@ -2,6 +2,7 @@ package cron
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/syncloud/platform/date"
@@ -33,6 +34,7 @@ type OsUpgradeJob struct {
 	upgrader  OsUpgrader
 	disk      FreeSpace
 	gate      OsUpgradeGate
+	snapd     SnapdInstallerInfo
 	guard     UpdateGuard
 	scheduler Scheduler
 	provider  date.Provider
@@ -40,11 +42,12 @@ type OsUpgradeJob struct {
 	logger    *zap.Logger
 }
 
-func NewOsUpgradeJob(upgrader OsUpgrader, disk FreeSpace, gate OsUpgradeGate, guard UpdateGuard, scheduler Scheduler, provider date.Provider, logger *zap.Logger) *OsUpgradeJob {
+func NewOsUpgradeJob(upgrader OsUpgrader, disk FreeSpace, gate OsUpgradeGate, snapd SnapdInstallerInfo, guard UpdateGuard, scheduler Scheduler, provider date.Provider, logger *zap.Logger) *OsUpgradeJob {
 	return &OsUpgradeJob{
 		upgrader:  upgrader,
 		disk:      disk,
 		gate:      gate,
+		snapd:     snapd,
 		guard:     guard,
 		scheduler: scheduler,
 		provider:  provider,
@@ -88,6 +91,16 @@ func (j *OsUpgradeJob) Run() error {
 	}
 	if !distro.SupportedPath.Before(status.Release.Codename, target) {
 		j.logger.Info("os is already at the release redirect allows", zap.String("os", status.Release.Codename), zap.String("allowed", target))
+		return nil
+	}
+	snapd, err := j.snapd.Installer()
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(snapd.StoreVersion) != strings.TrimSpace(snapd.InstalledVersion) {
+		j.logger.Info("not upgrading os until snapd is upgraded",
+			zap.String("installed", strings.TrimSpace(snapd.InstalledVersion)),
+			zap.String("store", strings.TrimSpace(snapd.StoreVersion)))
 		return nil
 	}
 	free, err := j.disk.Free("/")
