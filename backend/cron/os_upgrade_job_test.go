@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/syncloud/platform/distro"
 	"github.com/syncloud/platform/log"
+	"github.com/syncloud/platform/snap/model"
 )
 
 func newOsUpgradeJob(status *distro.Status, free uint64) (*OsUpgradeJob, *OsUpgraderStub, *DateProviderStub) {
@@ -19,11 +20,50 @@ func newGatedOsUpgradeJob(status *distro.Status, free uint64, target string) (*O
 }
 
 func newGuardedOsUpgradeJob(status *distro.Status, free uint64, target string) (*OsUpgradeJob, *OsUpgraderStub, *DateProviderStub, *UpdateGuardStub) {
+	j, upgrader, provider, guard, _ := newSnapdOsUpgradeJob(status, free, target)
+	return j, upgrader, provider, guard
+}
+
+func newSnapdOsUpgradeJob(status *distro.Status, free uint64, target string) (*OsUpgradeJob, *OsUpgraderStub, *DateProviderStub, *UpdateGuardStub, *InstallerInfoStub) {
 	upgrader := &OsUpgraderStub{status: status}
 	provider := &DateProviderStub{}
 	guard := &UpdateGuardStub{}
-	j := NewOsUpgradeJob(upgrader, &FreeSpaceStub{free: free}, &OsUpgradeGateStub{target: target}, guard, &SimpleScheduler{}, provider, log.Default())
-	return j, upgrader, provider, guard
+	snapd := &InstallerInfoStub{info: &model.InstallerInfo{StoreVersion: "671\n", InstalledVersion: "671"}}
+	j := NewOsUpgradeJob(upgrader, &FreeSpaceStub{free: free}, &OsUpgradeGateStub{target: target}, snapd, guard, &SimpleScheduler{}, provider, log.Default())
+	return j, upgrader, provider, guard, snapd
+}
+
+func TestOsUpgradeJob_WaitsForSnapdUpgradeUntilTheNextNight(t *testing.T) {
+	j, upgrader, provider, _, snapd := newSnapdOsUpgradeJob(buster(), OsUpgradeMinFree, "bookworm")
+	snapd.info = &model.InstallerInfo{StoreVersion: "671", InstalledVersion: "595"}
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, 0, upgrader.started)
+	snapd.info = &model.InstallerInfo{StoreVersion: "671", InstalledVersion: "671"}
+	provider.now = provider.now.Add(5 * time.Minute)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, 0, upgrader.started)
+	provider.now = provider.now.Add(24 * time.Hour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, 1, upgrader.started)
+}
+
+func TestOsUpgradeJob_DoesNotUpgradeWhenSnapdVersionIsUnknown(t *testing.T) {
+	j, upgrader, provider, _, snapd := newSnapdOsUpgradeJob(buster(), OsUpgradeMinFree, "bookworm")
+	snapd.info = nil
+	snapd.err = assert.AnError
+	provider.now = atHour(OsUpgradeHour)
+	assert.Error(t, j.Run())
+	assert.Equal(t, 0, upgrader.started)
+}
+
+func TestOsUpgradeJob_DoesNotAskForSnapdWhenNothingToUpgrade(t *testing.T) {
+	status := &distro.Status{Release: distro.Release{Codename: "bookworm"}}
+	j, _, provider, _, snapd := newSnapdOsUpgradeJob(status, OsUpgradeMinFree, "bookworm")
+	snapd.info = nil
+	snapd.err = assert.AnError
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
 }
 
 func TestOsUpgradeJob_WaitsForOtherUpdatesWithinItsHour(t *testing.T) {

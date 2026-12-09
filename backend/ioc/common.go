@@ -384,8 +384,8 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
-	err = c.Singleton(func(upgrader *distro.Upgrader, disk *distro.Disk, redirectService *redirect.Service, guard *update.Guard, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.OsUpgradeJob {
-		return cron.NewOsUpgradeJob(upgrader, disk, redirectService, guard, scheduler, provider, logger)
+	err = c.Singleton(func(upgrader *distro.Upgrader, disk *distro.Disk, redirectService *redirect.Service, snapd *snap.Server, guard *update.Guard, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.OsUpgradeJob {
+		return cron.NewOsUpgradeJob(upgrader, disk, redirectService, snapd, guard, scheduler, provider, logger)
 	})
 	if err != nil {
 		return nil, err
