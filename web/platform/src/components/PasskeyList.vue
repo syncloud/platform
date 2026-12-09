@@ -14,8 +14,11 @@
         {{ $t('passkeys.remove') }}
       </button>
     </div>
-    <div v-if="passkeys.length > 1" class="passkeys-actions">
-      <button class="sc-btn sc-btn-danger" type="button" data-testid="passkeys-remove-all" @click="confirmRemoveAll">
+    <div v-if="!username || passkeys.length > 1" class="passkeys-actions">
+      <button v-if="!username" class="sc-btn sc-btn-primary" type="button" data-testid="passkey-add" @click="add">
+        {{ $t('passkeys.add') }}
+      </button>
+      <button v-if="passkeys.length > 1" class="sc-btn sc-btn-danger" type="button" data-testid="passkeys-remove-all" @click="confirmRemoveAll">
         {{ $t('passkeys.removeAll') }}
       </button>
     </div>
@@ -98,6 +101,10 @@ export default {
     },
     request () {
       return this.username ? { username: this.username } : {}
+    },
+    add () {
+      const rd = encodeURIComponent(window.location.href)
+      window.location.href = 'https://auth.' + window.location.hostname + '/?action=add-passkey&rd=' + rd
     }
   }
 }
@@ -119,5 +126,5 @@ export default {
 .passkey-info { flex: 1; min-width: 0; }
 .passkey-name { font-weight: 600; color: var(--sc-text); overflow-wrap: anywhere; }
 .passkey-meta { font-size: 13px; color: var(--sc-faint); }
-.passkeys-actions { display: flex; justify-content: flex-end; }
+.passkeys-actions { display: flex; justify-content: flex-end; gap: 10px; }
 </style>

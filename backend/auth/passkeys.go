@@ -40,6 +40,20 @@ func (p *Passkeys) List(username string) ([]Passkey, error) {
 	return passkeys, rows.Err()
 }
 
+func (p *Passkeys) Has(username string) (bool, error) {
+	db, err := sql.Open("sqlite", autheliaDSN(p.sqlitePath))
+	if err != nil {
+		return false, fmt.Errorf("failed to open authelia db: %w", err)
+	}
+	defer db.Close()
+	var count int
+	err = db.QueryRow("SELECT COUNT(*) FROM webauthn_credentials WHERE username = ?", username).Scan(&count)
+	if err != nil {
+		return false, fmt.Errorf("failed to count webauthn credentials: %w", err)
+	}
+	return count > 0, nil
+}
+
 func (p *Passkeys) Remove(username string, id int64) error {
 	return p.delete("DELETE FROM webauthn_credentials WHERE username = ? AND id = ?", username, id)
 }

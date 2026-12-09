@@ -210,6 +210,7 @@
     "title": "Passkeys",
     "hint": "Mit Passkeys melden Sie sich ohne Passwort an. Entfernen Sie einen Passkey, der sich auf einem verlorenen Gerät befindet oder den Sie nicht mehr verwenden. Um einen Passkey hinzuzufügen, melden Sie sich auf dem Gerät mit Ihrem Passwort an und speichern Sie ihn, wenn Sie gefragt werden.",
     "none": "Noch keine Passkeys",
+    "add": "Passkey hinzufügen",
     "added": "Hinzugefügt {date}",
     "lastUsed": "zuletzt verwendet {date}",
     "neverUsed": "nie verwendet",

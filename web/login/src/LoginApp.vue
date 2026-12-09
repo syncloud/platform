@@ -57,6 +57,12 @@
         <button type="button" class="btn btn-secondary" data-testid="passkey-skip" :disabled="loading" @click="skipPasskey">Not now</button>
       </div>
 
+      <div v-if="step === 'add_passkey'" class="login-form" data-testid="add-passkey">
+        <p class="muted center">Adding a passkey…</p>
+        <span v-if="loading" class="spinner"></span>
+        <button v-else type="button" class="btn btn-secondary" data-testid="add-passkey-back" @click="completeFlow">Back</button>
+      </div>
+
       <!-- TOTP setup (first time) -->
       <div v-if="step === 'totp_setup'">
         <div class="alert alert-info">
@@ -158,6 +164,10 @@ export default {
     const params = new URLSearchParams(window.location.search)
     this.targetURL = params.get('rd') || ''
     this.flowID = params.get('flow_id') || ''
+    if (params.get('action') === 'add-passkey') {
+      await this.addPasskeyFlow()
+      return
+    }
     await this.checkState()
     this.startConditionalPasskey()
   },
@@ -239,12 +249,15 @@ export default {
         this.showError(this.extractError(err, 'Incorrect username or password'))
         return
       }
-      if (this.passkeyOfferable()) {
+      await this.handleSecondFactor()
+    },
+    async finishLogin() {
+      if (!this.flowID && this.passkeyOfferable()) {
         this.loading = false
         this.step = 'passkey_offer'
         return
       }
-      await this.handleSecondFactor()
+      await this.completeFlow()
     },
     passkeyOfferable() {
       if (!this.passkeySupported) {
@@ -270,16 +283,33 @@ export default {
         return
       }
       writePasskeyChoice('saved')
-      await this.handleSecondFactor()
+      await this.completeFlow()
     },
     async skipPasskey() {
       this.loading = true
       writePasskeyChoice('declined:' + Date.now())
-      await this.handleSecondFactor()
+      await this.completeFlow()
+    },
+    async addPasskeyFlow() {
+      this.step = 'add_passkey'
+      this.loading = true
+      try {
+        const resp = await axios.get('/api/state')
+        const level = resp.data && resp.data.data ? resp.data.data.authentication_level : 0
+        if (level < 1) {
+          throw new Error('not authenticated')
+        }
+        await this.registerPasskey()
+      } catch (err) {
+        this.loading = false
+        this.showError(this.extractError(err, 'Failed to add a passkey'))
+        return
+      }
+      await this.completeFlow()
     },
     async registerPasskey() {
       await axios.post('/api/user/session/elevation', {})
-      const codeResp = await axios.post('/login/passkey/elevation', { username: this.username, password: this.password })
+      const codeResp = await axios.post('/login/passkey/elevation')
       await axios.put('/api/user/session/elevation', { otc: codeResp.data.data.code })
       const description = deviceName() + ' ' + new Date().toISOString().slice(0, 19).replace('T', ' ')
       const options = await axios.put('/api/secondfactor/webauthn/credential/register', { description })
@@ -367,7 +397,7 @@ export default {
       console.log('login: authentication_level=' + level)
       if (level >= 2) {
         // Fully authenticated (2FA complete or not required)
-        await this.completeFlow()
+        await this.finishLogin()
       } else if (level === 1) {
         // First factor done - try OIDC consent first (works for one_factor policy)
         if (this.flowID) {
@@ -391,7 +421,7 @@ export default {
         // No OIDC flow or consent failed - need second factor
         if (!this.flowID) {
           // Direct login to auth domain without OIDC flow, redirect to target or home
-          await this.completeFlow()
+          await this.finishLogin()
           return
         }
         if (this.passkeyUsed) {
@@ -401,7 +431,7 @@ export default {
         }
         // Check if user already has TOTP configured (returning user)
         try {
-          const statusResp = await axios.post('/login/totp/status', { username: this.username, password: this.password })
+          const statusResp = await axios.post('/login/totp/status')
           if (statusResp.data.data.configured) {
             this.step = 'totp_verify'
             this.loading = false
@@ -419,7 +449,7 @@ export default {
     async setupTotp() {
       this.loading = true
       try {
-        const resp = await axios.post('/login/totp/setup', { username: this.username, password: this.password })
+        const resp = await axios.post('/login/totp/setup')
         const uri = resp.data.data.uri
         const params = new URL(uri).searchParams
         this.totpSecret = params.get('secret')
@@ -443,7 +473,7 @@ export default {
           token: this.totpCode,
           targetURL: this.targetURL
         })
-        await this.completeFlow()
+        await this.finishLogin()
       } catch (err) {
         this.loading = false
         this.showError(this.extractError(err, 'Invalid authentication code'))

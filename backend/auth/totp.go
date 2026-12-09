@@ -40,7 +40,6 @@ func (t *TOTP) Generate(username string) (string, error) {
 	output, err := t.executor.CombinedOutput(
 		"snap", "run", "platform.authelia-cli",
 		"storage", "user", "totp", "generate", username,
-		"--force",
 		"--issuer", "Syncloud",
 		"--sqlite.path", t.sqlitePath(),
 		"--encryption-key", string(encryptionKey),
@@ -70,7 +69,7 @@ func (t *TOTP) Has(username string) (bool, error) {
 	var count int
 	err = db.QueryRow("SELECT COUNT(*) FROM totp_configurations WHERE username = ?", username).Scan(&count)
 	if err != nil {
-		return false, nil
+		return false, fmt.Errorf("failed to count totp configurations: %w", err)
 	}
 	return count > 0, nil
 }

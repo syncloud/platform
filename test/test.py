@@ -968,6 +968,33 @@ def test_cli_user_add_remove(device):
     device.run_ssh('snap run platform.cli user remove testuser')
 
 
+def test_login_second_factor_requires_session_and_refuses_overwrite(device, full_domain):
+    user = 'sec2fa'
+    auth = 'https://auth.{0}'.format(full_domain)
+    device.run_ssh('snap run platform.cli user add {0} --password=Password1'.format(user))
+    try:
+        anonymous = requests.post('{0}/login/totp/setup'.format(auth), verify=False)
+        assert anonymous.status_code == 401, anonymous.text
+
+        session = requests.Session()
+        first = session.post('{0}/api/firstfactor'.format(auth),
+                             json={'username': user, 'password': 'Password1', 'keepMeLoggedIn': False}, verify=False)
+        assert first.status_code == 200, first.text
+
+        setup = session.post('{0}/login/totp/setup'.format(auth), verify=False)
+        assert setup.status_code == 200, setup.text
+
+        overwrite = session.post('{0}/login/totp/setup'.format(auth), verify=False)
+        assert overwrite.status_code == 403, overwrite.text
+
+        session.post('{0}/api/user/session/elevation'.format(auth), verify=False)
+        elevation = session.post('{0}/login/passkey/elevation'.format(auth), verify=False)
+        assert elevation.status_code == 403, elevation.text
+    finally:
+        device.run_ssh('snap run platform.cli reset-totp {0}'.format(user), throw=False)
+        device.run_ssh('snap run platform.cli user remove {0}'.format(user), throw=False)
+
+
 def test_cli_cert_fake(device, device_host):
     cert_path = '/var/snap/platform/current/syncloud.crt'
     ca_path = '/var/snap/platform/current/syncloud.ca.crt'

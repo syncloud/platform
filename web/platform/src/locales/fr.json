@@ -210,6 +210,7 @@
     "title": "Clés d'accès",
     "hint": "Les clés d'accès vous connectent sans mot de passe. Supprimez celle qui se trouve sur un appareil perdu ou que vous n'utilisez plus. Pour en ajouter une, connectez-vous avec votre mot de passe sur l'appareil et enregistrez-la lorsque cela vous est proposé.",
     "none": "Aucune clé d'accès",
+    "add": "Ajouter une clé d'accès",
     "added": "Ajoutée le {date}",
     "lastUsed": "dernière utilisation le {date}",
     "neverUsed": "jamais utilisée",
