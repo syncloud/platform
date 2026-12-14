@@ -4,13 +4,13 @@ local go = '1.27.3';
 local node = '22.16.0';
 local publisher_image = 'syncloud/store-publisher:stable-346';
 local authelia = '4.39.15';
-local distro_default = 'buster';
-local distros = ['bookworm', 'buster'];
+local distro_default = 'trixie';
+local distros = ['trixie', 'bookworm'];
 local gptfdisk = '1.0.10';
 local btrfs = '5.18.1';
 local smartmontools = '7.5';
 local lsblk = '2.42.4';
-local bootstrap = '25.02';
+local bootstrap = '26.12.01';
 local nginx = '1.30.7';
 local caddy = '2.11.7';
 local caddy_l4 = '0.1.2-syncloud.1';
@@ -103,7 +103,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'gptfdisk test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './gptfdisk/test.sh',
              ],
@@ -120,7 +120,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'btrfs test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './btrfs/test.sh',
              ],
@@ -137,7 +137,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'smartmontools test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './smartmontools/test.sh',
              ],
@@ -154,7 +154,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'lsblk test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './lsblk/test.sh',
              ],
@@ -163,7 +163,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'caddy test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './caddy/test.sh',
              ],
@@ -180,7 +180,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'testapp nginx test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './test/testapp/nginx/test.sh',
              ],
@@ -197,7 +197,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'authelia test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './authelia/test.sh',
              ],
@@ -206,7 +206,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'frp test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './frp/test.sh',
              ],
@@ -215,7 +215,7 @@ local build(arch, testUI) = [{
          ] + [
            {
              name: 'backend test ' + distro,
-             image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+             image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
              commands: [
                './backend/test.sh',
              ],
@@ -361,7 +361,7 @@ local build(arch, testUI) = [{
   services: [
     {
       name: distro + '-' + arch,
-      image: 'syncloud/bootstrap-' + distro + '-' + arch + ':' + bootstrap,
+      image: 'syncloud/bootstrap-' + distro + ':' + bootstrap,
       privileged: true,
       volumes: [
         {
@@ -378,7 +378,7 @@ local build(arch, testUI) = [{
   ] + [
     {
       name: 'buster-os-' + arch,
-      image: 'syncloud/bootstrap-buster-' + arch + ':' + bootstrap,
+      image: 'syncloud/bootstrap-buster-' + arch + ':25.02',
       privileged: true,
       volumes: [
         {
