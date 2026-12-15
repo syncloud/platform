@@ -134,6 +134,10 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
+	err = c.Singleton(func() *distro.UpgradeReport { return distro.NewUpgradeReport() })
+	if err != nil {
+		return nil, err
+	}
 	err = c.Singleton(func() *identification.Parser { return identification.New() })
 	if err != nil {
 		return nil, err
@@ -173,6 +177,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 		version *version.PlatformVersion,
 		release *distro.ReleaseReader,
 		kernel *distro.KernelReader,
+		osUpgradeReport *distro.UpgradeReport,
 	) (*redirect.Service, error) {
 		var certLogger *zap.Logger
 		err := c.NamedResolve(&certLogger, CertificateLogger)
@@ -188,6 +193,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 			version,
 			release,
 			kernel,
+			osUpgradeReport,
 			logger,
 		), nil
 	})
@@ -384,8 +390,8 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
-	err = c.Singleton(func(upgrader *distro.Upgrader, disk *distro.Disk, redirectService *redirect.Service, snapd *snap.Server, guard *update.Guard, scheduler *cron.SimpleScheduler, provider *date.RealProvider) *cron.OsUpgradeJob {
-		return cron.NewOsUpgradeJob(upgrader, disk, redirectService, snapd, guard, scheduler, provider, logger)
+	err = c.Singleton(func(upgrader *distro.Upgrader, disk *distro.Disk, redirectService *redirect.Service, snapd *snap.Server, guard *update.Guard, scheduler *cron.SimpleScheduler, provider *date.RealProvider, osUpgradeReport *distro.UpgradeReport) *cron.OsUpgradeJob {
+		return cron.NewOsUpgradeJob(upgrader, disk, redirectService, snapd, guard, scheduler, provider, osUpgradeReport, logger)
 	})
 	if err != nil {
 		return nil, err

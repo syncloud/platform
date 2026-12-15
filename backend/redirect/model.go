@@ -63,6 +63,7 @@ type FreeDomainUpdateRequest struct {
 	PlatformVersion string  `json:"platform_version"`
 	Os              string  `json:"os"`
 	Kernel          string  `json:"kernel"`
+	OsUpgradeStatus *string `json:"os_upgrade_status,omitempty"`
 	WebProtocol     string  `json:"web_protocol"`
 	WebLocalPort    int     `json:"web_local_port"`
 	WebPort         *int    `json:"web_port,omitempty"`

@@ -102,7 +102,7 @@ func (r *ReleaseStub) Read() (*distro.Release, error) {
 
 func TestUpdate_Ipv4And6Enabled(t *testing.T) {
 	client := &ClientStub{}
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	ipv4 := "1.1.1.1"
 	port := 1
 	err := service.Update(false, &ipv4, &port, true, true, true)
@@ -112,7 +112,7 @@ func TestUpdate_Ipv4And6Enabled(t *testing.T) {
 
 func TestUpdate_Ipv4Disabled(t *testing.T) {
 	client := &ClientStub{}
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	ipv4 := "1.1.1.1"
 	port := 1
 	err := service.Update(false, &ipv4, &port, false, true, true)
@@ -122,7 +122,7 @@ func TestUpdate_Ipv4Disabled(t *testing.T) {
 
 func TestUpdate_Ipv6Disabled(t *testing.T) {
 	client := &ClientStub{}
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	ipv4 := "1.1.1.1"
 	port := 1
 	err := service.Update(false, &ipv4, &port, true, true, false)
@@ -133,7 +133,7 @@ func TestUpdate_Ipv6Disabled(t *testing.T) {
 func TestUpdate_Ipv4AutoDetect(t *testing.T) {
 	client := &ClientStub{}
 	netInfo := &NetInfoStub{publicIp: "2.2.2.2"}
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, netInfo, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, netInfo, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	port := 1
 	err := service.Update(false, nil, &port, true, true, false)
 	assert.Nil(t, err)
@@ -142,7 +142,7 @@ func TestUpdate_Ipv4AutoDetect(t *testing.T) {
 
 func TestUpdate_OsUpgradeTarget(t *testing.T) {
 	client := &ClientStub{response: `{"success": true, "data": {"name": "test.syncloud.it", "os_upgrade_target": "bookworm"}}`}
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	port := 1
 	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
 	assert.Equal(t, "bookworm", service.OsUpgradeTarget())
@@ -150,7 +150,7 @@ func TestUpdate_OsUpgradeTarget(t *testing.T) {
 
 func TestUpdate_OsUpgradeWithdrawn(t *testing.T) {
 	client := &ClientStub{response: `{"success": true, "data": {"name": "test.syncloud.it", "os_upgrade_target": "bookworm"}}`}
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	port := 1
 	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
 	client.response = `{"success": true, "data": {"name": "test.syncloud.it"}}`
@@ -159,8 +159,17 @@ func TestUpdate_OsUpgradeWithdrawn(t *testing.T) {
 }
 
 func TestUpdate_OsUpgradeNotAllowedByDefault(t *testing.T) {
-	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, &ClientStub{}, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, log.Default())
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, &ClientStub{}, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, &OsUpgradeReportStub{}, log.Default())
 	port := 1
 	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
 	assert.Equal(t, "", service.OsUpgradeTarget())
+}
+
+func TestUpdate_OsUpgradeStatus(t *testing.T) {
+	client := &ClientStub{}
+	report := &OsUpgradeReportStub{reason: "waiting for snapd 678, installed 671"}
+	service := New(&UserConfigStub{}, &RedirectStub{}, &IpParserStub{}, &NetInfoStub{}, client, &VersionStub{}, &ReleaseStub{}, &KernelStub{}, report, log.Default())
+	port := 1
+	assert.Nil(t, service.Update(false, nil, &port, false, false, false))
+	assert.Equal(t, `{"token":"token","dkim_key":"dkim","platform_version":"","os":"buster","kernel":"4.19.0-8-amd64","os_upgrade_status":"waiting for snapd 678, installed 671","web_protocol":"https","web_local_port":443,"web_port":1,"ipv4_enabled":false,"ipv6_enabled":false}`, client.request)
 }

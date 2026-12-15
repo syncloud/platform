@@ -34,6 +34,10 @@ type KernelSource interface {
 	Read() (string, error)
 }
 
+type OsUpgradeReportSource interface {
+	Get() string
+}
+
 type Service struct {
 	userConfig      UserConfig
 	redirect        RedirectConfig
@@ -43,21 +47,23 @@ type Service struct {
 	version         version.Version
 	release         ReleaseSource
 	kernel          KernelSource
+	osUpgradeReport OsUpgradeReportSource
 	osUpgradeTarget atomic.Value
 	logger          *zap.Logger
 }
 
-func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, release ReleaseSource, kernel KernelSource, logger *zap.Logger) *Service {
+func New(userConfig UserConfig, redirect RedirectConfig, idParser identification.IdParser, netInfo network.Interfaces, client http.Client, version version.Version, release ReleaseSource, kernel KernelSource, osUpgradeReport OsUpgradeReportSource, logger *zap.Logger) *Service {
 	return &Service{
-		userConfig: userConfig,
-		redirect:   redirect,
-		idParser:   idParser,
-		netInfo:    netInfo,
-		client:     client,
-		version:    version,
-		release:    release,
-		kernel:     kernel,
-		logger:     logger,
+		userConfig:      userConfig,
+		redirect:        redirect,
+		idParser:        idParser,
+		netInfo:         netInfo,
+		client:          client,
+		version:         version,
+		release:         release,
+		kernel:          kernel,
+		osUpgradeReport: osUpgradeReport,
+		logger:          logger,
 	}
 }
 
@@ -199,6 +205,11 @@ func (r *Service) Update(relay bool, ipv4 *string, port *int, ipv4Enabled bool, 
 	if ipv6Enabled {
 		ipv6, _ := r.netInfo.IPv6()
 		request.Ipv6 = ipv6
+	}
+
+	osUpgradeStatus := r.osUpgradeReport.Get()
+	if osUpgradeStatus != "" {
+		request.OsUpgradeStatus = &osUpgradeStatus
 	}
 
 	dkimKey := r.userConfig.GetDkimKey()
