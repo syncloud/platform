@@ -74,7 +74,7 @@ func (m *Middleware) AdminSecured(f func(http.ResponseWriter, *http.Request)) fu
 		isAdmin, err := m.adminChecker.IsAdmin(username)
 		if err != nil {
 			m.logger.Warn("admin check failed", zap.Error(err))
-			http.Error(w, "Forbidden", 403)
+			http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		if !isAdmin {
