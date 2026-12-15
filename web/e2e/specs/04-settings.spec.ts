@@ -118,7 +118,7 @@ test('settings locale', async ({}, testInfo) => {
   const saved = page.waitForResponse(r => r.url().includes('/rest/timezone') && r.request().method() === 'POST')
   await page.locator('#btn_save_timezone').click()
   await saved
-  const tz = ssh('cat /etc/timezone').trim()
+  const tz = ssh('timedatectl show --property=Timezone --value').trim()
   expect(tz).toBe('Asia/Tokyo')
   await expect
     .poll(async () => await page.locator('#current_time').textContent(), { timeout: 30_000 })
