@@ -16,7 +16,7 @@ mkdir ${BUILD}
 cd ${BUILD}
 
 for i in $(seq 1 10); do
-    if wget --tries=3 --timeout=60 https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v${VERSION%.*}/util-linux-${VERSION}.tar.xz; then
+    if wget --tries=3 --timeout=60 https://cdn.kernel.org/pub/linux/utils/util-linux/v${VERSION%.*}/util-linux-${VERSION}.tar.xz; then
         break
     fi
     if [ "$i" = "10" ]; then

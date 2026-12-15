@@ -30,6 +30,10 @@ type OsUpgradeGate interface {
 	OsUpgradeTarget() string
 }
 
+type OsUpgradeReport interface {
+	Set(reason string)
+}
+
 type OsUpgradeJob struct {
 	upgrader  OsUpgrader
 	disk      FreeSpace
@@ -38,11 +42,12 @@ type OsUpgradeJob struct {
 	guard     UpdateGuard
 	scheduler Scheduler
 	provider  date.Provider
+	report    OsUpgradeReport
 	lastRun   time.Time
 	logger    *zap.Logger
 }
 
-func NewOsUpgradeJob(upgrader OsUpgrader, disk FreeSpace, gate OsUpgradeGate, snapd SnapdInstallerInfo, guard UpdateGuard, scheduler Scheduler, provider date.Provider, logger *zap.Logger) *OsUpgradeJob {
+func NewOsUpgradeJob(upgrader OsUpgrader, disk FreeSpace, gate OsUpgradeGate, snapd SnapdInstallerInfo, guard UpdateGuard, scheduler Scheduler, provider date.Provider, report OsUpgradeReport, logger *zap.Logger) *OsUpgradeJob {
 	return &OsUpgradeJob{
 		upgrader:  upgrader,
 		disk:      disk,
@@ -51,11 +56,20 @@ func NewOsUpgradeJob(upgrader OsUpgrader, disk FreeSpace, gate OsUpgradeGate, sn
 		guard:     guard,
 		scheduler: scheduler,
 		provider:  provider,
+		report:    report,
 		logger:    logger,
 	}
 }
 
 func (j *OsUpgradeJob) Run() error {
+	err := j.run()
+	if err != nil {
+		j.report.Set(err.Error())
+	}
+	return err
+}
+
+func (j *OsUpgradeJob) run() error {
 	status, err := j.upgrader.Status()
 	if err != nil {
 		return err
@@ -87,6 +101,7 @@ func (j *OsUpgradeJob) Run() error {
 	}
 	if !distro.SupportedPath.Known(target) {
 		j.logger.Info("os upgrade target is not a release this platform can upgrade to", zap.String("os", status.Release.Codename), zap.String("target", target))
+		j.report.Set(fmt.Sprintf("%s is not a release this platform can upgrade to", target))
 		return nil
 	}
 	if !distro.SupportedPath.Before(status.Release.Codename, target) {
@@ -97,10 +112,11 @@ func (j *OsUpgradeJob) Run() error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(snapd.StoreVersion) != strings.TrimSpace(snapd.InstalledVersion) {
-		j.logger.Info("not upgrading os until snapd is upgraded",
-			zap.String("installed", strings.TrimSpace(snapd.InstalledVersion)),
-			zap.String("store", strings.TrimSpace(snapd.StoreVersion)))
+	installed := strings.TrimSpace(snapd.InstalledVersion)
+	store := strings.TrimSpace(snapd.StoreVersion)
+	if store != installed {
+		j.logger.Info("not upgrading os until snapd is upgraded", zap.String("installed", installed), zap.String("store", store))
+		j.report.Set(fmt.Sprintf("waiting for snapd %s, installed %s", store, installed))
 		return nil
 	}
 	free, err := j.disk.Free("/")
@@ -114,8 +130,10 @@ func (j *OsUpgradeJob) Run() error {
 	if err != nil {
 		j.lastRun = previousRun
 		j.logger.Info("not upgrading os yet", zap.Error(err))
+		j.report.Set(fmt.Sprintf("waiting for other updates: %v", err))
 		return nil
 	}
 	j.logger.Info("upgrading os", zap.String("from", status.Release.Codename), zap.String("to", target))
+	j.report.Set(fmt.Sprintf("upgrading %s to %s", status.Release.Codename, target))
 	return j.upgrader.Start(target)
 }

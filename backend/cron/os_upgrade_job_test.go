@@ -25,12 +25,18 @@ func newGuardedOsUpgradeJob(status *distro.Status, free uint64, target string) (
 }
 
 func newSnapdOsUpgradeJob(status *distro.Status, free uint64, target string) (*OsUpgradeJob, *OsUpgraderStub, *DateProviderStub, *UpdateGuardStub, *InstallerInfoStub) {
+	j, upgrader, provider, guard, snapd, _ := newReportedOsUpgradeJob(status, free, target)
+	return j, upgrader, provider, guard, snapd
+}
+
+func newReportedOsUpgradeJob(status *distro.Status, free uint64, target string) (*OsUpgradeJob, *OsUpgraderStub, *DateProviderStub, *UpdateGuardStub, *InstallerInfoStub, *OsUpgradeReportStub) {
 	upgrader := &OsUpgraderStub{status: status}
 	provider := &DateProviderStub{}
 	guard := &UpdateGuardStub{}
 	snapd := &InstallerInfoStub{info: &model.InstallerInfo{StoreVersion: "671\n", InstalledVersion: "671"}}
-	j := NewOsUpgradeJob(upgrader, &FreeSpaceStub{free: free}, &OsUpgradeGateStub{target: target}, snapd, guard, &SimpleScheduler{}, provider, log.Default())
-	return j, upgrader, provider, guard, snapd
+	report := &OsUpgradeReportStub{}
+	j := NewOsUpgradeJob(upgrader, &FreeSpaceStub{free: free}, &OsUpgradeGateStub{target: target}, snapd, guard, &SimpleScheduler{}, provider, report, log.Default())
+	return j, upgrader, provider, guard, snapd, report
 }
 
 func TestOsUpgradeJob_WaitsForSnapdUpgradeUntilTheNextNight(t *testing.T) {
@@ -197,4 +203,48 @@ func TestOsUpgradeJob_DoesNotRebootWhileUpgrading(t *testing.T) {
 	assert.NoError(t, j.Run())
 	assert.Equal(t, 0, upgrader.rebooted)
 	assert.Equal(t, 0, upgrader.started)
+}
+
+func TestOsUpgradeJob_ReportsWaitingForSnapd(t *testing.T) {
+	j, _, provider, _, snapd, report := newReportedOsUpgradeJob(buster(), OsUpgradeMinFree, "bookworm")
+	snapd.info = &model.InstallerInfo{StoreVersion: "678\n", InstalledVersion: "671"}
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "waiting for snapd 678, installed 671", report.reason)
+}
+
+func TestOsUpgradeJob_ReportsLowDisk(t *testing.T) {
+	j, _, provider, _, _, report := newReportedOsUpgradeJob(buster(), OsUpgradeMinFree-1, "bookworm")
+	provider.now = atHour(OsUpgradeHour)
+	assert.Error(t, j.Run())
+	assert.Equal(t, "not upgrading buster to bookworm: 3221225471 bytes free on /, need 3221225472", report.reason)
+}
+
+func TestOsUpgradeJob_ReportsBusy(t *testing.T) {
+	j, _, provider, guard, _, report := newReportedOsUpgradeJob(buster(), OsUpgradeMinFree, "bookworm")
+	guard.err = assert.AnError
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "waiting for other updates: "+assert.AnError.Error(), report.reason)
+}
+
+func TestOsUpgradeJob_ReportsUnknownTarget(t *testing.T) {
+	j, _, provider, _, _, report := newReportedOsUpgradeJob(buster(), OsUpgradeMinFree, "sid")
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "sid is not a release this platform can upgrade to", report.reason)
+}
+
+func TestOsUpgradeJob_ReportsUpgrading(t *testing.T) {
+	j, _, provider, _, _, report := newReportedOsUpgradeJob(buster(), OsUpgradeMinFree, "bookworm")
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "upgrading buster to bookworm", report.reason)
+}
+
+func TestOsUpgradeJob_ReportsNothingWhenNotTargeted(t *testing.T) {
+	j, _, provider, _, _, report := newReportedOsUpgradeJob(buster(), OsUpgradeMinFree, "")
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "", report.reason)
 }
