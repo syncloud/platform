@@ -50,7 +50,7 @@ func TestUpgrader_Start_RunsCopyInTransientUnit(t *testing.T) {
 	info, err := os.Stat(copied)
 	assert.NoError(t, err)
 	assert.Equal(t, os.FileMode(0700), info.Mode().Perm())
-	assert.Equal(t, "systemd-run --unit=platform-os-upgrade --collect --description=Debian release upgrade to bookworm "+copied+" "+filepath.Join(workDir, "reboot-pending")+" bookworm", executor.calls[1])
+	assert.Equal(t, "systemd-run --unit=platform-os-upgrade --collect --description=Debian release upgrade to bookworm "+copied+" "+filepath.Join(workDir, "reboot-pending")+" "+filepath.Join(workDir, "outcome")+" bookworm", executor.calls[1])
 }
 
 func TestUpgrader_Start_RefusesUnknownTarget(t *testing.T) {
@@ -77,4 +77,29 @@ func TestUpgrader_Reboot_ClearsMarker(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, pending)
 	assert.Equal(t, "systemctl reboot", executor.calls[0])
+}
+
+func TestUpgrader_Status_Failure(t *testing.T) {
+	upgrader, _, workDir := newUpgrader(t, "buster", "inactive")
+	assert.NoError(t, os.MkdirAll(workDir, 0700))
+	assert.NoError(t, os.WriteFile(filepath.Join(workDir, "outcome"), []byte("os upgrade failed: unable to download bullseye\n"), 0600))
+	status, err := upgrader.Status()
+	assert.NoError(t, err)
+	assert.Equal(t, "os upgrade failed: unable to download bullseye", status.Failure)
+}
+
+func TestUpgrader_Status_NoFailureWhileUpgrading(t *testing.T) {
+	upgrader, _, workDir := newUpgrader(t, "buster", "active")
+	assert.NoError(t, os.MkdirAll(workDir, 0700))
+	assert.NoError(t, os.WriteFile(filepath.Join(workDir, "outcome"), []byte("os upgrade did not finish"), 0600))
+	status, err := upgrader.Status()
+	assert.NoError(t, err)
+	assert.Equal(t, "", status.Failure)
+}
+
+func TestUpgrader_Status_NoFailureWithoutOutcome(t *testing.T) {
+	upgrader, _, _ := newUpgrader(t, "buster", "inactive")
+	status, err := upgrader.Status()
+	assert.NoError(t, err)
+	assert.Equal(t, "", status.Failure)
 }

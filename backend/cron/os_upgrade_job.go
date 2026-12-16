@@ -77,6 +77,9 @@ func (j *OsUpgradeJob) run() error {
 	if status.Upgrading {
 		return nil
 	}
+	if status.Failure != "" && status.Target != "" {
+		j.report.Set(status.Failure)
+	}
 	if status.RebootPending {
 		err = j.guard.Idle()
 		if err != nil {

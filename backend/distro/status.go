@@ -7,4 +7,5 @@ type Status struct {
 	Allowed       bool    `json:"allowed"`
 	Upgrading     bool    `json:"upgrading"`
 	RebootPending bool    `json:"reboot_pending"`
+	Failure       string  `json:"failure,omitempty"`
 }

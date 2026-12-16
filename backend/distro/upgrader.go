@@ -64,6 +64,12 @@ func (u *Upgrader) Status() (*Status, error) {
 		return nil, err
 	}
 	status := &Status{Release: *release, Upgrading: running, RebootPending: pending}
+	if !running {
+		status.Failure, err = u.failure()
+		if err != nil {
+			return nil, err
+		}
+	}
 	if Upgradable(release.Codename) {
 		status.Target = UpgradeTarget
 		status.TargetName = UpgradeTargetName
@@ -109,7 +115,7 @@ func (u *Upgrader) Start(target string) error {
 		"--unit="+UpgradeUnit,
 		"--collect",
 		"--description=Debian release upgrade to "+target,
-		binary, u.rebootMarker(), target)
+		binary, u.rebootMarker(), u.outcomeFile(), target)
 	return err
 }
 
@@ -132,6 +138,21 @@ func (u *Upgrader) Reboot() error {
 	u.logger.Info("rebooting after os upgrade")
 	_, err = u.executor.CombinedOutput("systemctl", "reboot")
 	return err
+}
+
+func (u *Upgrader) failure() (string, error) {
+	content, err := os.ReadFile(u.outcomeFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(content)), nil
+}
+
+func (u *Upgrader) outcomeFile() string {
+	return filepath.Join(u.workDir, "outcome")
 }
 
 func (u *Upgrader) rebootMarker() string {
