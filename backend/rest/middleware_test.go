@@ -91,3 +91,33 @@ func TestBackupCreateFail(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 	assert.Equal(t, `{"success":false,"message":"error"}`+"\n", rr.Body.String())
 }
+
+func TestAdminSecured_Admin(t *testing.T) {
+	req, _ := http.NewRequest("GET", "/", nil)
+	rr := httptest.NewRecorder()
+
+	m := NewMiddleware(&CookiesStub{}, &AdminCheckerResultStub{isAdmin: true}, &UserConfigStub{}, log.Default())
+	m.AdminSecured(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+}
+
+func TestAdminSecured_NotAdmin_Forbidden(t *testing.T) {
+	req, _ := http.NewRequest("GET", "/", nil)
+	rr := httptest.NewRecorder()
+
+	m := NewMiddleware(&CookiesStub{}, &AdminCheckerResultStub{isAdmin: false}, &UserConfigStub{}, log.Default())
+	m.AdminSecured(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })(rr, req)
+
+	assert.Equal(t, http.StatusForbidden, rr.Code)
+}
+
+func TestAdminSecured_CheckFails_ServiceUnavailable(t *testing.T) {
+	req, _ := http.NewRequest("GET", "/", nil)
+	rr := httptest.NewRecorder()
+
+	m := NewMiddleware(&CookiesStub{}, &AdminCheckerResultStub{err: errors.New("ldap connect: connection refused")}, &UserConfigStub{}, log.Default())
+	m.AdminSecured(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })(rr, req)
+
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+}
