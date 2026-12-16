@@ -248,3 +248,30 @@ func TestOsUpgradeJob_ReportsNothingWhenNotTargeted(t *testing.T) {
 	assert.NoError(t, j.Run())
 	assert.Equal(t, "", report.reason)
 }
+
+func TestOsUpgradeJob_ReportsFailure(t *testing.T) {
+	status := buster()
+	status.Failure = "os upgrade failed: unable to download bullseye"
+	j, _, provider, _, _, report := newReportedOsUpgradeJob(status, OsUpgradeMinFree, "bookworm")
+	provider.now = atHour(OsUpgradeHour + 1)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "os upgrade failed: unable to download bullseye", report.reason)
+}
+
+func TestOsUpgradeJob_ReportsRetryAfterFailure(t *testing.T) {
+	status := buster()
+	status.Failure = "os upgrade did not finish"
+	j, upgrader, provider, _, _, report := newReportedOsUpgradeJob(status, OsUpgradeMinFree, "bookworm")
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, 1, upgrader.started)
+	assert.Equal(t, "upgrading buster to bookworm", report.reason)
+}
+
+func TestOsUpgradeJob_ReportsNoFailureOnceUpgraded(t *testing.T) {
+	status := &distro.Status{Release: distro.Release{Codename: "bookworm"}, Failure: "os upgrade did not finish"}
+	j, _, provider, _, _, report := newReportedOsUpgradeJob(status, OsUpgradeMinFree, "bookworm")
+	provider.now = atHour(OsUpgradeHour)
+	assert.NoError(t, j.Run())
+	assert.Equal(t, "", report.reason)
+}
