@@ -89,7 +89,7 @@ func (u *Upgrade) Run() (err error) {
 	if err != nil {
 		return err
 	}
-	err = u.executor.Run("dpkg", "--configure", "-a")
+	err = u.run("dpkg", "--configure", "-a")
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func (u *Upgrade) lists(codename string, sources []string) error {
 	if err != nil {
 		return err
 	}
-	policy, err := u.executor.Output("apt-cache", "policy")
+	policy, err := u.output("apt-cache", "policy")
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func (u *Upgrade) restoreAfterFailure() error {
 		errs = append(errs, u.enableExtraSources())
 	}
 	for _, unit := range u.stopped {
-		errs = append(errs, u.executor.Run("systemctl", "start", unit))
+		errs = append(errs, u.run("systemctl", "start", unit))
 	}
 	return errors.Join(errs...)
 }
@@ -215,7 +215,7 @@ func (u *Upgrade) sourcesPath() string {
 }
 
 func (u *Upgrade) upgradeSsh() error {
-	packages, err := u.executor.Output("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\n")
+	packages, err := u.output("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\n")
 	if err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func (u *Upgrade) upgradeSsh() error {
 }
 
 func (u *Upgrade) upgradeSshDependencies(installed []string, present map[string]bool) error {
-	simulation, err := u.executor.Output("apt-get", append([]string{"-s", "install", "--only-upgrade", "--no-remove"}, installed...)...)
+	simulation, err := u.output("apt-get", append([]string{"-s", "install", "--only-upgrade", "--no-remove"}, installed...)...)
 	if err != nil {
 		return err
 	}
@@ -262,7 +262,7 @@ func (u *Upgrade) upgradeSshDependencies(installed []string, present map[string]
 	if len(dependencies) == 0 {
 		return nil
 	}
-	marked, err := u.executor.Output("apt-mark", "showauto")
+	marked, err := u.output("apt-mark", "showauto")
 	if err != nil {
 		return err
 	}
@@ -284,11 +284,27 @@ func (u *Upgrade) upgradeSshDependencies(installed []string, present map[string]
 	if len(restore) == 0 {
 		return nil
 	}
-	return u.executor.Run("apt-mark", append([]string{"auto"}, restore...)...)
+	return u.run("apt-mark", append([]string{"auto"}, restore...)...)
 }
 
 func (u *Upgrade) apt(arg ...string) error {
-	return u.executor.Run("apt-get", append(append([]string{}, aptOptions...), arg...)...)
+	return commandError(u.executor.Run("apt-get", append(append([]string{}, aptOptions...), arg...)...), "apt-get", arg...)
+}
+
+func (u *Upgrade) run(name string, arg ...string) error {
+	return commandError(u.executor.Run(name, arg...), name, arg...)
+}
+
+func (u *Upgrade) output(name string, arg ...string) ([]byte, error) {
+	out, err := u.executor.Output(name, arg...)
+	return out, commandError(err, name, arg...)
+}
+
+func commandError(err error, name string, arg ...string) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", strings.Join(append([]string{name}, arg...), " "), err)
 }
 
 func (u *Upgrade) installPolicy() error {
@@ -377,14 +393,14 @@ func (u *Upgrade) enableExtraSources() error {
 
 func (u *Upgrade) stopAptUnits() error {
 	for _, unit := range aptUnits {
-		state, err := u.executor.Output("systemctl", "show", "--property=LoadState", "--value", unit)
+		state, err := u.output("systemctl", "show", "--property=LoadState", "--value", unit)
 		if err != nil {
 			return err
 		}
 		if strings.TrimSpace(string(state)) != "loaded" {
 			continue
 		}
-		err = u.executor.Run("systemctl", "stop", unit)
+		err = u.run("systemctl", "stop", unit)
 		if err != nil {
 			return err
 		}
