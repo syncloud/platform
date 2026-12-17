@@ -26,7 +26,7 @@ func (e *ExecutorStub) Run(name string, arg ...string) error {
 	e.calls = append(e.calls, call)
 	e.ran = append(e.ran, call)
 	if e.failOn != "" && strings.HasSuffix(call, e.failOn) {
-		return errors.New("failed: " + call)
+		return errors.New("exit status 1")
 	}
 	if name != "apt-get" {
 		return nil

@@ -164,6 +164,24 @@ func TestRun_CleanFailureIsFatal(t *testing.T) {
 	}
 }
 
+func TestRun_FailureNamesTheCommand(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.failOn = "dpkg --configure -a"
+	err := upgrade.Run()
+	if err == nil || err.Error() != "dpkg --configure -a: exit status 1" {
+		t.Fatalf("error %v", err)
+	}
+}
+
+func TestRun_AptFailureNamesTheCommandWithoutOptions(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.failOn = " full-upgrade --download-only"
+	err := upgrade.Run()
+	if err == nil || err.Error() != "unable to download bookworm: apt-get full-upgrade --download-only: exit status 1" {
+		t.Fatalf("error %v", err)
+	}
+}
+
 func TestRun_FailsWhenReleaseDoesNotChange(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "buster")
 	executor.stuck = true
