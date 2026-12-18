@@ -17,6 +17,16 @@ var sshPackages = []string{"openssh-server", "openssh-client", "openssh-sftp-ser
 
 var aptUnits = []string{"apt-daily.timer", "apt-daily-upgrade.timer", "apt-daily.service", "apt-daily-upgrade.service", "unattended-upgrades.service"}
 
+const statusFormat = "-f=${db:Status-Abbrev} ${Package}\n"
+
+var brokenStates = map[byte]string{
+	'H': "half-installed",
+	'U': "unpacked",
+	'F': "half-configured",
+	'W': "triggers-awaiting",
+	't': "triggers-pending",
+}
+
 var aptOptions = []string{
 	"-y",
 	"-o", "Dpkg::Options::=--force-confdef",
@@ -89,7 +99,15 @@ func (u *Upgrade) Run() (err error) {
 	if err != nil {
 		return err
 	}
-	err = u.run("dpkg", "--configure", "-a")
+	err = u.configure()
+	if err != nil {
+		return err
+	}
+	err = u.checkHolds()
+	if err != nil {
+		return err
+	}
+	err = u.checkDependencies()
 	if err != nil {
 		return err
 	}
@@ -214,8 +232,77 @@ func (u *Upgrade) sourcesPath() string {
 	return filepath.Join(u.root, "etc/apt/sources.list")
 }
 
+func (u *Upgrade) configure() error {
+	err := u.run("dpkg", "--configure", "-a")
+	if err == nil {
+		return nil
+	}
+	broken, queryErr := u.brokenPackages()
+	if queryErr != nil {
+		return errors.Join(err, queryErr)
+	}
+	if len(broken) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w; broken packages: %s", err, strings.Join(broken, ", "))
+}
+
+func (u *Upgrade) brokenPackages() ([]string, error) {
+	packages, err := u.output("dpkg-query", "-W", statusFormat)
+	if err != nil {
+		return nil, err
+	}
+	var broken []string
+	for _, line := range strings.Split(string(packages), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || len(fields[0]) < 2 {
+			continue
+		}
+		if len(fields[0]) == 3 && fields[0][2] == 'R' {
+			broken = append(broken, fields[1]+" (reinst-required)")
+			continue
+		}
+		state, found := brokenStates[fields[0][1]]
+		if found {
+			broken = append(broken, fields[1]+" ("+state+")")
+		}
+	}
+	return broken, nil
+}
+
+func (u *Upgrade) checkHolds() error {
+	held, err := u.output("apt-mark", "showhold")
+	if err != nil {
+		return err
+	}
+	names := strings.Fields(string(held))
+	if len(names) > 0 {
+		return fmt.Errorf("held packages: %s", strings.Join(names, " "))
+	}
+	return nil
+}
+
+func (u *Upgrade) checkDependencies() error {
+	report, err := u.output("apt-get", "check")
+	if err == nil {
+		return nil
+	}
+	var unmet []string
+	for _, line := range strings.Split(string(report), "\n") {
+		name, _, found := strings.Cut(line, " : ")
+		name = strings.TrimSpace(name)
+		if found && name != "" && !strings.Contains(name, " ") {
+			unmet = append(unmet, name)
+		}
+	}
+	if len(unmet) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w; unmet dependencies: %s", err, strings.Join(unmet, " "))
+}
+
 func (u *Upgrade) upgradeSsh() error {
-	packages, err := u.output("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\n")
+	packages, err := u.output("dpkg-query", "-W", statusFormat)
 	if err != nil {
 		return err
 	}

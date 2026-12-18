@@ -117,7 +117,7 @@ func TestRun_DownloadsBeforeInstalling(t *testing.T) {
 func TestRun_KeepsConfigFiles(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "bullseye")
 	must(t, upgrade.Run())
-	for _, call := range executor.calls {
+	for _, call := range executor.ran {
 		if strings.HasPrefix(call, "apt-get ") && !strings.Contains(call, "-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold") {
 			t.Fatalf("apt-get without conffile options: %s", call)
 		}
@@ -179,6 +179,44 @@ func TestRun_AptFailureNamesTheCommandWithoutOptions(t *testing.T) {
 	err := upgrade.Run()
 	if err == nil || err.Error() != "unable to download bookworm: apt-get full-upgrade --download-only: exit status 1" {
 		t.Fatalf("error %v", err)
+	}
+}
+
+func TestRun_ConfigureFailureNamesBrokenPackages(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.failOn = "dpkg --configure -a"
+	executor.states = []string{"iF  nextcloud-client", "iU  libfoo1", "iHR bar", "iW  baz", "it  qux"}
+	err := upgrade.Run()
+	expected := "dpkg --configure -a: exit status 1; broken packages: nextcloud-client (half-configured), libfoo1 (unpacked), bar (reinst-required), baz (triggers-awaiting), qux (triggers-pending)"
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error %v", err)
+	}
+}
+
+func TestRun_StopsOnHeldPackages(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "bullseye")
+	executor.held = []string{"libc6", "raspberrypi-kernel"}
+	err := upgrade.Run()
+	if err == nil || err.Error() != "held packages: libc6 raspberrypi-kernel" {
+		t.Fatalf("error %v", err)
+	}
+	if index(executor.calls, " update") >= 0 {
+		t.Fatalf("continued with held packages: %v", executor.calls)
+	}
+	if !strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bullseye") {
+		t.Fatal("sources not restored")
+	}
+}
+
+func TestRun_StopsOnUnmetDependencies(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.unmet = "Reading package lists...\nYou might want to run 'apt --fix-broken install' to correct these.\nThe following packages have unmet dependencies:\n libfoo1 : Depends: libbar2 (>= 2.0) but 1.0 is installed\n            Depends: libbaz3 but it is not installed\n php-fpm:armhf : Depends: php7.3-fpm but it is not installed\n"
+	err := upgrade.Run()
+	if err == nil || err.Error() != "apt-get check: exit status 100; unmet dependencies: libfoo1 php-fpm:armhf" {
+		t.Fatalf("error %v", err)
+	}
+	if index(executor.calls, " update") >= 0 {
+		t.Fatalf("continued with unmet dependencies: %v", executor.calls)
 	}
 }
 
