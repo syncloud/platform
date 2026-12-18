@@ -15,6 +15,9 @@ type ExecutorStub struct {
 	stuck       bool
 	failOn      string
 	installed   []string
+	states      []string
+	held        []string
+	unmet       string
 	pulled      []string
 	auto        []string
 	ran         []string
@@ -56,7 +59,14 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 			lines = append(lines, "ii  "+pkg)
 		}
 		lines = append(lines, "rc  openssh-sftp-server")
+		lines = append(lines, e.states...)
 		return []byte(strings.Join(lines, "\n") + "\n"), nil
+	}
+	if name == "apt-get" && arg[0] == "check" {
+		if e.unmet != "" {
+			return []byte(e.unmet), errors.New("exit status 100")
+		}
+		return []byte("Reading package lists...\n"), nil
 	}
 	if name == "apt-get" && arg[0] == "-s" {
 		var lines []string
@@ -64,6 +74,9 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 			lines = append(lines, "Inst "+pkg+" [1.0] (2.0 Debian:12/stable [amd64])")
 		}
 		return []byte(strings.Join(lines, "\n") + "\n"), nil
+	}
+	if name == "apt-mark" && arg[0] == "showhold" {
+		return []byte(strings.Join(e.held, "\n") + "\n"), nil
 	}
 	if name == "apt-mark" {
 		return []byte(strings.Join(e.auto, "\n") + "\n"), nil
