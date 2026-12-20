@@ -99,7 +99,7 @@ func (u *Upgrade) Run() (err error) {
 	if err != nil {
 		return err
 	}
-	err = u.configure()
+	err = u.configure(from)
 	if err != nil {
 		return err
 	}
@@ -232,39 +232,112 @@ func (u *Upgrade) sourcesPath() string {
 	return filepath.Join(u.root, "etc/apt/sources.list")
 }
 
-func (u *Upgrade) configure() error {
+func (u *Upgrade) configure(from string) error {
 	err := u.run("dpkg", "--configure", "-a")
-	if err == nil {
-		return nil
-	}
 	broken, queryErr := u.brokenPackages()
 	if queryErr != nil {
 		return errors.Join(err, queryErr)
 	}
+	var reinstall []string
+	for _, pkg := range broken {
+		if pkg.Reinstall {
+			reinstall = append(reinstall, pkg.Name)
+		}
+	}
+	if len(reinstall) == 0 {
+		return brokenError(err, broken)
+	}
+	u.logger.Printf("reinstalling %s", strings.Join(reinstall, " "))
+	reinstallErr := u.reinstall(from, reinstall)
+	if reinstallErr != nil {
+		return fmt.Errorf("%w; reinstall failed: %w", brokenError(err, broken), reinstallErr)
+	}
+	err = u.run("dpkg", "--configure", "-a")
+	if err == nil {
+		return nil
+	}
+	broken, queryErr = u.brokenPackages()
+	if queryErr != nil {
+		return errors.Join(err, queryErr)
+	}
+	return brokenError(err, broken)
+}
+
+func (u *Upgrade) reinstall(from string, names []string) error {
+	suite, found := ReleaseSuite(from)
+	if !found {
+		return fmt.Errorf("no sources for %s", from)
+	}
+	_, err := u.useSuite(suite)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(u.workDir, "reinstall")
+	err = os.RemoveAll(dir)
+	if err != nil {
+		return err
+	}
+	err = os.MkdirAll(dir, 0700)
+	if err != nil {
+		return err
+	}
+	err = u.aptIn(dir, append([]string{"download"}, names...)...)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var debs []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".deb") {
+			debs = append(debs, entry.Name())
+		}
+	}
+	err = u.runIn(dir, "dpkg", append([]string{"--unpack"}, debs...)...)
+	if err != nil {
+		return err
+	}
+	err = u.apt("install", "-f", "--no-remove")
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
+func brokenError(err error, broken []BrokenPackage) error {
 	if len(broken) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w; broken packages: %s", err, strings.Join(broken, ", "))
+	var described []string
+	for _, pkg := range broken {
+		described = append(described, pkg.String())
+	}
+	if err == nil {
+		return fmt.Errorf("broken packages: %s", strings.Join(described, ", "))
+	}
+	return fmt.Errorf("%w; broken packages: %s", err, strings.Join(described, ", "))
 }
 
-func (u *Upgrade) brokenPackages() ([]string, error) {
+func (u *Upgrade) brokenPackages() ([]BrokenPackage, error) {
 	packages, err := u.output("dpkg-query", "-W", statusFormat)
 	if err != nil {
 		return nil, err
 	}
-	var broken []string
+	var broken []BrokenPackage
 	for _, line := range strings.Split(string(packages), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) != 2 || len(fields[0]) < 2 {
 			continue
 		}
 		if len(fields[0]) == 3 && fields[0][2] == 'R' {
-			broken = append(broken, fields[1]+" (reinst-required)")
+			broken = append(broken, BrokenPackage{Name: fields[1], State: "reinst-required", Reinstall: true})
 			continue
 		}
 		state, found := brokenStates[fields[0][1]]
 		if found {
-			broken = append(broken, fields[1]+" ("+state+")")
+			broken = append(broken, BrokenPackage{Name: fields[1], State: state, Reinstall: fields[0][1] == 'H'})
 		}
 	}
 	return broken, nil
@@ -378,8 +451,16 @@ func (u *Upgrade) apt(arg ...string) error {
 	return commandError(u.executor.Run("apt-get", append(append([]string{}, aptOptions...), arg...)...), "apt-get", arg...)
 }
 
+func (u *Upgrade) aptIn(dir string, arg ...string) error {
+	return commandError(u.executor.RunIn(dir, "apt-get", append(append([]string{}, aptOptions...), arg...)...), "apt-get", arg...)
+}
+
 func (u *Upgrade) run(name string, arg ...string) error {
 	return commandError(u.executor.Run(name, arg...), name, arg...)
+}
+
+func (u *Upgrade) runIn(dir string, name string, arg ...string) error {
+	return commandError(u.executor.RunIn(dir, name, arg...), name, arg...)
 }
 
 func (u *Upgrade) output(name string, arg ...string) ([]byte, error) {

@@ -61,6 +61,15 @@ func index(calls []string, suffix string) int {
 	return -1
 }
 
+func has(calls []string, part string) bool {
+	for _, call := range calls {
+		if strings.Contains(call, part) {
+			return true
+		}
+	}
+	return false
+}
+
 func count(calls []string, suffix string) int {
 	n := 0
 	for _, call := range calls {
@@ -98,6 +107,9 @@ func TestRun_BusterToBookworm(t *testing.T) {
 	configure := index(executor.calls, "dpkg --configure -a")
 	if configure < 0 || configure > index(executor.calls, " update") {
 		t.Fatalf("dpkg --configure -a must run before the first update: %v", executor.calls)
+	}
+	if has(executor.calls, " download ") || has(executor.calls, "dpkg --unpack") {
+		t.Fatalf("reinstalled with nothing broken: %v", executor.calls)
 	}
 }
 
@@ -185,11 +197,83 @@ func TestRun_AptFailureNamesTheCommandWithoutOptions(t *testing.T) {
 func TestRun_ConfigureFailureNamesBrokenPackages(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "bullseye")
 	executor.failOn = "dpkg --configure -a"
-	executor.states = []string{"iF  nextcloud-client", "iU  libfoo1", "iHR bar", "iW  baz", "it  qux"}
+	executor.states = []string{"iF  nextcloud-client", "iU  libfoo1", "iW  baz", "it  qux"}
 	err := upgrade.Run()
-	expected := "dpkg --configure -a: exit status 1; broken packages: nextcloud-client (half-configured), libfoo1 (unpacked), bar (reinst-required), baz (triggers-awaiting), qux (triggers-pending)"
+	expected := "dpkg --configure -a: exit status 1; broken packages: nextcloud-client (half-configured), libfoo1 (unpacked), baz (triggers-awaiting), qux (triggers-pending)"
 	if err == nil || err.Error() != expected {
 		t.Fatalf("error %v", err)
+	}
+	if has(executor.calls, " download ") {
+		t.Fatalf("reinstalled packages dpkg can configure: %v", executor.calls)
+	}
+}
+
+func TestRun_ReinstallsPackagesDpkgCannotConfigure(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "buster")
+	executor.unavailable = "deb.debian.org/debian buster"
+	executor.states = []string{"iUR openssh-server", "iF  libfoo1"}
+	must(t, upgrade.Run())
+	failed := index(executor.ran, "dpkg --configure -a")
+	download := index(executor.ran, " download openssh-server")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	fix := index(executor.ran, " install -f --no-remove")
+	configured := failed + 1 + index(executor.ran[failed+1:], "dpkg --configure -a")
+	hop := index(executor.ran, " full-upgrade --download-only")
+	if !(failed < download && download < unpack && unpack < fix && fix < configured && configured < hop) {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	if executor.downloadIn != filepath.Join(upgrade.workDir, "reinstall") || exists(t, executor.downloadIn) {
+		t.Fatalf("downloaded in %s", executor.downloadIn)
+	}
+	if !strings.Contains(executor.downloadFrom, "deb http://archive.debian.org/debian-security buster/updates main") {
+		t.Fatalf("downloaded from %q", executor.downloadFrom)
+	}
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bookworm" || !exists(t, upgrade.marker) {
+		t.Fatalf("codename %s", codename)
+	}
+	if !strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm-security") {
+		t.Fatal("not on bookworm sources")
+	}
+}
+
+func TestRun_ReinstallsHalfInstalledPackages(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.states = []string{"iH  libfoo1"}
+	must(t, upgrade.Run())
+	if index(executor.ran, " download libfoo1") < 0 || index(executor.ran, "dpkg --unpack libfoo1_1.0_all.deb") < 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_ReinstallFailureNamesBrokenPackages(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "buster")
+	executor.states = []string{"iUR openssh-server", "iF  libfoo1"}
+	executor.failOn = " download openssh-server"
+	err := upgrade.Run()
+	expected := "dpkg --configure -a: exit status 1; broken packages: openssh-server (reinst-required), libfoo1 (half-configured); reinstall failed: apt-get download openssh-server: exit status 1"
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error %v", err)
+	}
+	if has(executor.calls, "dpkg --unpack") || has(executor.calls, " full-upgrade") {
+		t.Fatalf("continued after the reinstall failed: %v", executor.calls)
+	}
+	if read(t, filepath.Join(root, "etc/apt/sources.list")) != "deb http://deb.debian.org/debian buster main\n" {
+		t.Fatal("sources not restored")
+	}
+}
+
+func TestRun_ConfigureFailureAfterReinstallNamesBrokenPackages(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "bullseye")
+	executor.states = []string{"iH  libfoo1", "iF  libbar2"}
+	executor.failOn = "dpkg --configure -a"
+	err := upgrade.Run()
+	if err == nil || err.Error() != "dpkg --configure -a: exit status 1; broken packages: libbar2 (half-configured)" {
+		t.Fatalf("error %v", err)
+	}
+	if count(executor.ran, "dpkg --configure -a") != 2 {
+		t.Fatalf("calls %v", executor.ran)
 	}
 }
 
@@ -472,7 +556,7 @@ func TestRun_PutsCurrentSourcesBackWhenTargetIsUnavailable(t *testing.T) {
 		t.Fatal("expected failure")
 	}
 	sources := read(t, filepath.Join(root, "etc/apt/sources.list"))
-	if sources != "deb http://deb.debian.org/debian buster main\n" {
+	if sources != "deb http://deb.debian.org/debian buster main\ndeb http://deb.debian.org/debian-security buster/updates main\n" {
 		t.Fatalf("sources %q", sources)
 	}
 }

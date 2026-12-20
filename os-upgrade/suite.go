@@ -15,8 +15,14 @@ func ReleaseSuite(codename string) (Suite, bool) {
 	case "buster":
 		return Suite{
 			Codename: "buster",
-			Sources:  []string{"deb http://deb.debian.org/debian buster main"},
-			Archive:  []string{"deb http://archive.debian.org/debian buster main"},
+			Sources: []string{
+				"deb http://deb.debian.org/debian buster main",
+				"deb http://deb.debian.org/debian-security buster/updates main",
+			},
+			Archive: []string{
+				"deb http://archive.debian.org/debian buster main",
+				"deb http://archive.debian.org/debian-security buster/updates main",
+			},
 		}, true
 	case "bullseye":
 		return Suite{

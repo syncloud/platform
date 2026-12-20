@@ -42,6 +42,10 @@ def os_status(device):
     return json.loads(output.strip().splitlines()[-1])
 
 
+def ssh_server_state(device):
+    return device.run_ssh("dpkg-query -W -f='\\${db:Status-Abbrev}' openssh-server", throw=True).strip()
+
+
 def test_start(module_setup, device):
     device.run_ssh('date', retries=100, throw=True)
     device.run_ssh('mkdir -p {0}'.format(TMP_DIR), throw=True)
@@ -69,6 +73,13 @@ def test_keyring_as_old_as_the_first_images(device, project_dir):
     assert 'bullseye' not in keys, keys
 
 
+def test_ssh_server_left_needing_reinstall(device):
+    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok installed\\$/Status: install reinstreq unpacked/' /var/lib/dpkg/status", throw=True)
+    assert ssh_server_state(device) == 'iUR'
+    output = device.run_ssh('dpkg --configure -a 2>&1; echo exit=\\$?', throw=False)
+    assert 'exit=1' in output, output
+
+
 def test_buster_offers_bookworm(device):
     status = os_status(device)
     assert status['release']['codename'] == 'buster', status
@@ -91,6 +102,12 @@ def test_upgrade(device):
     assert status['reboot_pending'] is True, status
 
 
+def test_ssh_server_reinstalled_first(device):
+    log = device.run_ssh('journalctl -u platform-os-upgrade', throw=True)
+    assert 'reinstalling openssh-server' in log, log[-3000:]
+    assert ssh_server_state(device) == 'ii'
+
+
 def test_ssh_restarts_right_after_its_upgrade(device):
     log = device.run_ssh("grep -E ' (upgrade|configure) openssh-server:' /var/log/dpkg.log", throw=True)
     upgraded = None
@@ -105,7 +122,7 @@ def test_ssh_restarts_right_after_its_upgrade(device):
         if fields[2] == 'configure' and upgraded is not None:
             windows.append((moment - upgraded).total_seconds())
             upgraded = None
-    assert len(windows) == 2, log
+    assert len(windows) == 3, log
     assert max(windows) <= SSH_WINDOW_SECONDS, '{0}\n{1}'.format(windows, log)
 
 
