@@ -19,7 +19,12 @@ func NewCommandExecutor(ctx context.Context) *CommandExecutor {
 }
 
 func (e *CommandExecutor) Run(name string, arg ...string) error {
+	return e.RunIn("", name, arg...)
+}
+
+func (e *CommandExecutor) RunIn(dir string, name string, arg ...string) error {
 	cmd := e.command(name, arg...)
+	cmd.Dir = dir
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()

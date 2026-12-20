@@ -8,28 +8,41 @@ import (
 )
 
 type ExecutorStub struct {
-	root        string
-	calls       []string
-	loaded      []string
-	unavailable string
-	stuck       bool
-	failOn      string
-	installed   []string
-	states      []string
-	held        []string
-	unmet       string
-	pulled      []string
-	auto        []string
-	ran         []string
-	keyringFrom []string
+	root         string
+	calls        []string
+	loaded       []string
+	unavailable  string
+	stuck        bool
+	failOn       string
+	installed    []string
+	states       []string
+	held         []string
+	unmet        string
+	pulled       []string
+	auto         []string
+	ran          []string
+	keyringFrom  []string
+	downloadIn   string
+	downloadFrom string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
+	return e.RunIn("", name, arg...)
+}
+
+func (e *ExecutorStub) RunIn(dir string, name string, arg ...string) error {
 	call := strings.Join(append([]string{name}, arg...), " ")
 	e.calls = append(e.calls, call)
 	e.ran = append(e.ran, call)
 	if e.failOn != "" && strings.HasSuffix(call, e.failOn) {
 		return errors.New("exit status 1")
+	}
+	if call == "dpkg --configure -a" && e.reinstRequired() {
+		return errors.New("exit status 1")
+	}
+	if name == "dpkg" && arg[0] == "--unpack" {
+		e.unpack(arg[1:])
+		return nil
 	}
 	if name != "apt-get" {
 		return nil
@@ -37,6 +50,13 @@ func (e *ExecutorStub) Run(name string, arg ...string) error {
 	sources, err := os.ReadFile(filepath.Join(e.root, "etc/apt/sources.list"))
 	if err != nil {
 		return err
+	}
+	for i, value := range arg {
+		if value == "download" {
+			e.downloadIn = dir
+			e.downloadFrom = string(sources)
+			return download(dir, arg[i+1:])
+		}
 	}
 	last := arg[len(arg)-1]
 	if last == "debian-archive-keyring" {
@@ -95,6 +115,41 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(" release v=1,o=Debian,a=stable,n=" + suiteOf(string(sources)) + ",l=Debian,c=main,b=amd64\n"), nil
+}
+
+func (e *ExecutorStub) reinstRequired() bool {
+	for _, state := range e.states {
+		fields := strings.Fields(state)
+		if len(fields[0]) == 3 && fields[0][2] == 'R' {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *ExecutorStub) unpack(debs []string) {
+	unpacked := map[string]bool{}
+	for _, deb := range debs {
+		name, _, _ := strings.Cut(deb, "_")
+		unpacked[name] = true
+	}
+	var states []string
+	for _, state := range e.states {
+		if !unpacked[strings.Fields(state)[1]] {
+			states = append(states, state)
+		}
+	}
+	e.states = states
+}
+
+func download(dir string, names []string) error {
+	for _, name := range names {
+		err := os.WriteFile(filepath.Join(dir, name+"_1.0_all.deb"), nil, 0644)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func suiteOf(sources string) string {
