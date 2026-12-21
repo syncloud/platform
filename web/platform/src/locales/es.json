@@ -334,7 +334,7 @@
     "checkNow": "Comprobar ahora",
     "scheduleChecks": "Comprobar los discos automáticamente",
     "checksHelpTitle": "¿Qué hace la comprobación de discos?",
-    "checksHelpText": "Se ejecutan dos comprobaciones juntas. La autoprueba SMART permite a cada disco probar su propio hardware en unos dos minutos, sin tocar sus datos; una prueba fallida significa que el disco se está desgastando. El scrub de solo lectura lee todos los datos del conjunto de discos y los compara con las sumas de verificación guardadas para encontrar corrupción silenciosa; en discos grandes puede tardar horas. Si una comprobación encuentra un problema, aparece un aviso arriba.",
+    "checksHelpText": "Se ejecutan dos comprobaciones juntas. La autoprueba SMART permite a cada disco probar su propio hardware en unos dos minutos, sin tocar sus datos; una prueba fallida significa que el disco se está desgastando. El scrub lee todos los datos del conjunto de discos y los compara con las sumas de verificación guardadas para encontrar corrupción silenciosa y, con dos o más discos, la repara a partir de la copia sana; en discos grandes puede tardar horas. Si una comprobación encuentra un problema, aparece un aviso arriba.",
     "selfTestsRunning": "En curso en {disks}",
     "selfTestsFailed": "Falló en {disks}",
     "selfTestsPassed": "Superada en todos los discos",

@@ -334,7 +334,7 @@
     "checkNow": "Verificar agora",
     "scheduleChecks": "Verificar os discos automaticamente",
     "checksHelpTitle": "O que faz a verificação dos discos?",
-    "checksHelpText": "Correm duas verificações em conjunto. O autoteste SMART permite que cada disco teste o seu próprio hardware em cerca de dois minutos, sem tocar nos seus dados; um teste falhado significa que o disco está a desgastar-se. O scrub só de leitura lê todos os dados do conjunto de discos e compara-os com as somas de verificação guardadas para encontrar corrupção silenciosa; em discos grandes pode demorar horas. Se uma verificação encontrar um problema, surge um alerta no topo.",
+    "checksHelpText": "Correm duas verificações em conjunto. O autoteste SMART permite que cada disco teste o seu próprio hardware em cerca de dois minutos, sem tocar nos seus dados; um teste falhado significa que o disco está a desgastar-se. O scrub lê todos os dados do conjunto de discos e compara-os com as somas de verificação guardadas para encontrar corrupção silenciosa e, com dois ou mais discos, repara-a a partir da cópia íntegra; em discos grandes pode demorar horas. Se uma verificação encontrar um problema, surge um alerta no topo.",
     "selfTestsRunning": "Em curso em {disks}",
     "selfTestsFailed": "Falhou em {disks}",
     "selfTestsPassed": "Aprovado em todos os discos",

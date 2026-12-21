@@ -23,7 +23,7 @@ func NewScrub(config Config, executor cli.Executor) *Scrub {
 }
 
 func (s *Scrub) Start() error {
-	_, err := s.executor.CombinedOutput(BTRFS, "scrub", "start", "-r", s.config.ExternalDiskDir())
+	_, err := s.executor.CombinedOutput(BTRFS, "scrub", "start", s.config.ExternalDiskDir())
 	return err
 }
 

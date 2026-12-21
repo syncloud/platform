@@ -71,7 +71,7 @@ func (c *Checks) StartScrub() error {
 	if status.State == model.ScrubRunning {
 		return fmt.Errorf("a scrub is already running")
 	}
-	c.logger.Info("starting read-only scrub")
+	c.logger.Info("starting scrub")
 	return c.scrub.Start()
 }
 
@@ -105,7 +105,7 @@ func (c *Checks) Start() error {
 		if err != nil {
 			errs = append(errs, err)
 		} else if status.State != model.ScrubRunning {
-			c.logger.Info("starting read-only scrub")
+			c.logger.Info("starting scrub")
 			if err := c.scrub.Start(); err != nil {
 				errs = append(errs, err)
 			} else {
