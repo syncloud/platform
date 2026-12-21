@@ -182,7 +182,7 @@ test('Disk check explains what it does', async () => {
   await wrapper.find('[data-testid="checks-help"]').trigger('click')
   const text = wrapper.find('[data-testid="checks-help-dialog"]').text()
   expect(text).toContain('SMART self-test')
-  expect(text).toContain('read-only')
+  expect(text).toContain('repairs it from the good copy')
   wrapper.unmount()
 })
 

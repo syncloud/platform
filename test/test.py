@@ -762,7 +762,15 @@ def test_rest_backup_list(device, domain, artifact_dir):
 
 @pytest.fixture(scope='function')
 def loop_device(device_host):
-    dev_file = '/tmp/disk'
+    yield from attached_loop_device(device_host, '/tmp/disk')
+
+
+@pytest.fixture(scope='function')
+def second_loop_device(device_host):
+    yield from attached_loop_device(device_host, '/var/tmp/disk2')
+
+
+def attached_loop_device(device_host, dev_file):
     loop_device_cleanup(device_host, dev_file, password=LOGS_SSH_PASSWORD)
 
     print('adding loop device')
@@ -771,7 +779,6 @@ def loop_device(device_host):
     loop = run_ssh(device_host, 'losetup -fP --show {0}'.format(dev_file), password=LOGS_SSH_PASSWORD)
     run_ssh(device_host, 'losetup', password=LOGS_SSH_PASSWORD)
     run_ssh(device_host, 'losetup -j {0} | grep {0}'.format(dev_file), password=LOGS_SSH_PASSWORD, retries=3)
-    # run_ssh(device_host, 'file -s {0}'.format(loop), password=LOGS_SSH_PASSWORD)
     run_ssh(device_host, 'sync', password=LOGS_SSH_PASSWORD)
     run_ssh(device_host, 'partprobe {0}'.format(loop), password=LOGS_SSH_PASSWORD, retries=3)
     yield loop
@@ -812,7 +819,7 @@ def test_storage_array_health_and_checks(loop_device, device, domain, artifact_d
     loop_health = next(d for d in health['disks'] if d['device'] == loop_device)
     assert not loop_health['smart']['available'], loop_health
     assert loop_health['link'] == {'count': 0}, loop_health
-    assert loop_health['io'] == {'count': 0}, loop_health
+    io_before = loop_health['io']['count']
     assert health['scrub']['state'] == 'never', health
 
     device.run_ssh('dd if=/dev/urandom of=/opt/disk/external/scrub.data bs=1M count=20 conv=fsync')
@@ -824,6 +831,8 @@ def test_storage_array_health_and_checks(loop_device, device, domain, artifact_d
     health = storage_health(session, domain, artifact_dir, 'after.scrub')
     assert 'errors' not in health['scrub'], health
     assert health['scrub']['uncorrectable'] == 0, health
+    loop_health = next(d for d in health['disks'] if d['device'] == loop_device)
+    assert loop_health['io']['count'] == io_before, loop_health
     device.run_ssh('rm /opt/disk/external/scrub.data')
 
     response = session.post(url(domain, 'errors/reset'), verify=False)
@@ -857,6 +866,43 @@ def test_storage_array_health_and_checks(loop_device, device, domain, artifact_d
     assert response.status_code == 500, response.text
     assert response.json()['message'] == 'no active btrfs disk array', response.text
     assert storage_health(session, domain, artifact_dir, 'deactivated')['scrub'] is None
+
+
+def test_storage_scrub_repairs_a_damaged_copy(loop_device, second_loop_device, device, domain, artifact_dir):
+    loops = [loop_device, second_loop_device]
+    assert disks_activate(loops, device, domain, artifact_dir) == '/opt/disk/external/platform'
+    device.run_ssh('yes SYNCLOUD-SCRUB-REPAIR | head -c 1048576 > /opt/disk/external/scrub.repair && sync')
+    device.run_ssh('blockdev --flushbufs {0} {1}'.format(*loops))
+    offset = device.run_ssh("grep -obUaF SYNCLOUD-SCRUB-REPAIR {0} | head -1 | cut -d: -f1".format(loop_device))
+    device.run_ssh('dd if=/dev/zero of={0} bs=4096 count=1 seek={1} oflag=seek_bytes conv=notrunc,fsync'.format(loop_device, offset.strip()))
+    device.run_ssh('blockdev --flushbufs {0}'.format(loop_device))
+
+    session = device.login_v2()
+    url = 'https://{0}/rest/storage/{1}'.format
+    response = session.post(url(domain, 'check'), verify=False)
+    assert response.status_code == 200, response.text
+    wait_for_response(session, url(domain, 'health'),
+                      lambda r: r.json()['data']['scrub']['state'] == 'finished',
+                      attempts=60)
+    health = storage_health(session, domain, artifact_dir, 'scrub.repair')
+    assert 'errors' in health['scrub'], health
+    assert health['scrub']['corrected'] > 0, health
+    assert health['scrub']['uncorrectable'] == 0, health
+    repaired = health['scrub']['started']
+
+    response = session.post(url(domain, 'check'), verify=False)
+    assert response.status_code == 200, response.text
+    wait_for_response(session, url(domain, 'health'),
+                      lambda r: r.json()['data']['scrub']['state'] == 'finished'
+                      and r.json()['data']['scrub']['started'] != repaired,
+                      attempts=60)
+    health = storage_health(session, domain, artifact_dir, 'scrub.repaired')
+    assert 'errors' not in health['scrub'], health
+
+    device.run_ssh('rm /opt/disk/external/scrub.repair')
+    response = session.post(url(domain, 'errors/reset'), verify=False)
+    assert response.status_code == 200, response.text
+    assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
 
 
 def storage_health(session, domain, artifact_dir, name):
@@ -896,17 +942,22 @@ def disk_create(loop, fs, device):
 
 
 def disk_activate(loop, device, domain, artifact_dir):
+    return disks_activate([loop], device, domain, artifact_dir)
+
+
+def disks_activate(loops, device, domain, artifact_dir):
     session = device.login_v2()
     response = session.get('https://{0}/rest/storage/disks'.format(domain))
     print(response.text)
     with open('{0}/rest.storage.disks.json'.format(artifact_dir), 'w') as the_file:
         the_file.write(response.text)
 
-    assert loop in response.text
+    for loop in loops:
+        assert loop in response.text
     assert response.status_code == 200
 
     response = session.post('https://{0}/rest/storage/activate/disk'.format(domain), verify=False,
-                            json={'devices': [loop], 'format': True})
+                            json={'devices': loops, 'format': True})
     assert response.status_code == 200, response.text
     wait_for_jobs(domain, session)
 

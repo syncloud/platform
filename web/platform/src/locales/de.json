@@ -334,7 +334,7 @@
     "checkNow": "Jetzt prüfen",
     "scheduleChecks": "Festplatten automatisch prüfen",
     "checksHelpTitle": "Was macht die Festplattenprüfung?",
-    "checksHelpText": "Zwei Prüfungen laufen zusammen. Beim SMART-Selbsttest testet jede Festplatte in etwa zwei Minuten ihre eigene Hardware, ohne Ihre Daten zu berühren; ein fehlgeschlagener Test bedeutet, dass die Festplatte verschleißt. Der nur lesende Scrub liest alle Daten im Festplattenverbund und vergleicht sie mit gespeicherten Prüfsummen, um unbemerkte Beschädigungen zu finden; auf großen Festplatten kann das Stunden dauern. Findet eine Prüfung ein Problem, erscheint oben ein Hinweis.",
+    "checksHelpText": "Zwei Prüfungen laufen zusammen. Beim SMART-Selbsttest testet jede Festplatte in etwa zwei Minuten ihre eigene Hardware, ohne Ihre Daten zu berühren; ein fehlgeschlagener Test bedeutet, dass die Festplatte verschleißt. Der Scrub liest alle Daten im Festplattenverbund und vergleicht sie mit gespeicherten Prüfsummen, um unbemerkte Beschädigungen zu finden, und repariert sie bei zwei oder mehr Festplatten aus der intakten Kopie; auf großen Festplatten kann das Stunden dauern. Findet eine Prüfung ein Problem, erscheint oben ein Hinweis.",
     "selfTestsRunning": "Läuft auf {disks}",
     "selfTestsFailed": "Fehlgeschlagen auf {disks}",
     "selfTestsPassed": "Auf allen Festplatten bestanden",

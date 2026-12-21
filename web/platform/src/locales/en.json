@@ -369,7 +369,7 @@
     "checkNow": "Check now",
     "scheduleChecks": "Check disks automatically",
     "checksHelpTitle": "What does the disk check do?",
-    "checksHelpText": "Two checks run together. The SMART self-test lets each disk test its own hardware in about two minutes, without touching your data; a failed test means the disk is wearing out. The read-only scrub reads all data on the disk array and compares it with stored checksums to find silent corruption; on large disks it can take hours. If a check finds a problem, an alert appears at the top.",
+    "checksHelpText": "Two checks run together. The SMART self-test lets each disk test its own hardware in about two minutes, without touching your data; a failed test means the disk is wearing out. The scrub reads all data on the disk array and compares it with stored checksums to find silent corruption, and with two or more disks repairs it from the good copy; on large disks it can take hours. If a check finds a problem, an alert appears at the top.",
     "selfTestsRunning": "Running on {disks}",
     "selfTestsFailed": "Failed on {disks}",
     "selfTestsPassed": "Passed on all disks",
