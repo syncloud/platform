@@ -184,6 +184,13 @@ func (s *System) run(step string) error {
 		}
 		return s.snapd.Upgrade(strings.TrimSpace(info.StoreVersion))
 	case StepOs:
+		info, err := s.store.Installer()
+		if err != nil {
+			return err
+		}
+		if installerAvailable(info) {
+			return fmt.Errorf("installer %s is older than %s, upgrade it first", strings.TrimSpace(info.InstalledVersion), strings.TrimSpace(info.StoreVersion))
+		}
 		status, err := s.os.Status()
 		if err != nil {
 			return err

@@ -75,7 +75,7 @@ func Test_Update_1_To_2_Format(t *testing.T) {
 
 	assert.Nil(t, err)
 	assert.Len(t, executor.commands, 1)
-	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -m raid1 -d raid1 /dev/loop1 /dev/loop2", uuid), executor.commands[0])
+	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -K -O ^block-group-tree -m raid1 -d raid1 /dev/loop1 /dev/loop2", uuid), executor.commands[0])
 	assert.True(t, systemd.addMountCalled)
 }
 
@@ -100,7 +100,7 @@ func Test_Update_0_To_1_Format(t *testing.T) {
 	assert.Nil(t, err)
 	assert.NotEqual(t, "uuid", uuid)
 	assert.Len(t, executor.commands, 1)
-	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -m single -d single /dev/loop1", uuid), executor.commands[0])
+	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -K -O ^block-group-tree -m single -d single /dev/loop1", uuid), executor.commands[0])
 	assert.True(t, systemd.addMountCalled)
 }
 
@@ -113,7 +113,7 @@ func Test_Update_0_To_2_Format(t *testing.T) {
 	assert.Nil(t, err)
 	assert.NotEqual(t, "uuid", uuid)
 	assert.Len(t, executor.commands, 1)
-	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -m raid1 -d raid1 /dev/loop1 /dev/loop2", uuid), executor.commands[0])
+	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -K -O ^block-group-tree -m raid1 -d raid1 /dev/loop1 /dev/loop2", uuid), executor.commands[0])
 	assert.True(t, systemd.addMountCalled)
 
 }
@@ -163,7 +163,7 @@ func Test_Update_0_To_3(t *testing.T) {
 
 	assert.Nil(t, err)
 	assert.Len(t, executor.commands, 1)
-	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -m raid1 -d raid1 /dev/loop1 /dev/loop2 /dev/loop3", uuid), executor.commands[0])
+	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -K -O ^block-group-tree -m raid1 -d raid1 /dev/loop1 /dev/loop2 /dev/loop3", uuid), executor.commands[0])
 	assert.True(t, systemd.addMountCalled)
 }
 
@@ -188,7 +188,7 @@ func Test_Update_0_To_4(t *testing.T) {
 
 	assert.Nil(t, err)
 	assert.Len(t, executor.commands, 1)
-	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -m raid10 -d raid10 /dev/loop1 /dev/loop2 /dev/loop3 /dev/loop4", uuid), executor.commands[0])
+	assert.Equal(t, fmt.Sprintf("/snap/platform/current/btrfs/bin/mkfs.sh -U %s -f -K -O ^block-group-tree -m raid10 -d raid10 /dev/loop1 /dev/loop2 /dev/loop3 /dev/loop4", uuid), executor.commands[0])
 	assert.True(t, systemd.addMountCalled)
 }
 
