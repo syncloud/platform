@@ -231,6 +231,14 @@ func (c *UserConfig) SetStorageAlertsSeen(keys []string) {
 	c.db.Upsert("platform.storage_alerts_seen", strings.Join(keys, ","))
 }
 
+func (c *UserConfig) StorageErrorsResetMarker() string {
+	return c.db.Get("platform.storage_errors_reset_marker", "")
+}
+
+func (c *UserConfig) SetStorageErrorsResetMarker(marker string) {
+	c.db.Upsert("platform.storage_errors_reset_marker", marker)
+}
+
 func (c *UserConfig) GetStorageCheckTime(check string) time.Time {
 	value := c.db.GetOrNilInt64(fmt.Sprintf("platform.storage_check.%s", check))
 	if value == nil {

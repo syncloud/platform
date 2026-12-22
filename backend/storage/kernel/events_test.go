@@ -3,6 +3,8 @@ package kernel
 import (
 	"github.com/stretchr/testify/assert"
 	"github.com/syncloud/platform/storage/model"
+	"os"
+	"path"
 	"testing"
 )
 
@@ -40,4 +42,31 @@ func TestEvents_Io(t *testing.T) {
 func TestParseLines_SkipsLinesWithoutTimestamp(t *testing.T) {
 	lines := ParseLines("garbage\n2026-10-29T10:00:01,000000+00:00 ata1: hard resetting link\n")
 	assert.Equal(t, []Line{{Time: "2026-10-29T10:00:01", Text: "ata1: hard resetting link"}}, lines)
+}
+
+func TestEvents_After(t *testing.T) {
+	marked := dmesg + "2026-11-01T00:00:00,000000+00:00 syncloud: storage error counters reset abc\n" +
+		"2026-11-01T00:00:01,000000+00:00 ata2: hard resetting link\n"
+	events := NewEvents(ParseLines(marked)).After("storage error counters reset abc")
+	assert.Equal(t, model.KernelEvents{Count: 1, Last: "2026-11-01T00:00:01"}, events.Link("ata2"))
+	assert.Equal(t, model.KernelEvents{}, events.Io("/dev/sdb"))
+}
+
+func TestEvents_After_MarkerGoneCountsEverything(t *testing.T) {
+	events := NewEvents(ParseLines(dmesg)).After("storage error counters reset rotated-out")
+	assert.Equal(t, model.KernelEvents{Count: 4, Last: "2026-10-31T02:01:44"}, events.Link("ata2"))
+}
+
+func TestEvents_After_NoMarkerCountsEverything(t *testing.T) {
+	events := NewEvents(ParseLines(dmesg)).After("")
+	assert.Equal(t, model.KernelEvents{Count: 3, Last: "2026-10-31T02:01:45"}, events.Io("/dev/sdb"))
+}
+
+func TestLog_Mark(t *testing.T) {
+	kmsg := path.Join(t.TempDir(), "kmsg")
+	assert.NoError(t, os.WriteFile(kmsg, nil, 0600))
+	assert.NoError(t, (&Log{kmsg: kmsg}).Mark("syncloud: storage error counters reset abc"))
+	content, err := os.ReadFile(kmsg)
+	assert.NoError(t, err)
+	assert.Equal(t, "syncloud: storage error counters reset abc\n", string(content))
 }

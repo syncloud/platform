@@ -686,8 +686,8 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
-	err = c.Singleton(func(lsblk *storage.Lsblk, smartctl *smart.Smartctl, scrub *btrfs.Scrub, stats *btrfs.Stats, userConfig *config.UserConfig, guard *storage.RefreshGuard) *storage.Checks {
-		return storage.NewChecks(lsblk, smartctl, scrub, stats, userConfig, guard, logger)
+	err = c.Singleton(func(lsblk *storage.Lsblk, smartctl *smart.Smartctl, scrub *btrfs.Scrub, stats *btrfs.Stats, userConfig *config.UserConfig, kernelLog *kernel.Log, guard *storage.RefreshGuard) *storage.Checks {
+		return storage.NewChecks(lsblk, smartctl, scrub, stats, userConfig, kernelLog, guard, logger)
 	})
 	if err != nil {
 		return nil, err

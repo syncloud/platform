@@ -20,6 +20,18 @@ func NewEvents(lines []Line) *Events {
 	return &Events{lines: lines}
 }
 
+func (e *Events) After(marker string) *Events {
+	if marker == "" {
+		return e
+	}
+	for i := len(e.lines) - 1; i >= 0; i-- {
+		if strings.Contains(e.lines[i].Text, marker) {
+			return NewEvents(e.lines[i+1:])
+		}
+	}
+	return e
+}
+
 func (e *Events) Link(port string) model.KernelEvents {
 	result := model.KernelEvents{}
 	if port == "" {

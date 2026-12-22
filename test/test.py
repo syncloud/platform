@@ -902,6 +902,8 @@ def test_storage_scrub_repairs_a_damaged_copy(loop_device, second_loop_device, d
     device.run_ssh('rm /opt/disk/external/scrub.repair')
     response = session.post(url(domain, 'errors/reset'), verify=False)
     assert response.status_code == 200, response.text
+    problems = session.get(url(domain, 'alerts'), verify=False).json()['data']['problems']
+    assert [p for p in problems if p.get('device', '') in loops] == [], problems
     assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
 
 

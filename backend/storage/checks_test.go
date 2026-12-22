@@ -9,7 +9,7 @@ import (
 )
 
 func newChecks(disks []model.Disk, smart *SmartStub, scrub *ScrubStub, btrfs *BtrfsStub, guard *GuardStub) *Checks {
-	return NewChecks(&LsblkDisksStub{disks: disks}, smart, scrub, btrfs, &ScheduleConfigStub{}, guard, log.Default())
+	return NewChecks(&LsblkDisksStub{disks: disks}, smart, scrub, btrfs, &CheckConfigStub{}, &KernelStub{}, guard, log.Default())
 }
 
 func TestChecks_StartScrub(t *testing.T) {
@@ -73,8 +73,18 @@ func TestChecks_StartSmartTests(t *testing.T) {
 
 func TestChecks_ResetErrors(t *testing.T) {
 	btrfs := &BtrfsStub{mounted: true}
-	assert.Nil(t, newChecks(nil, &SmartStub{}, &ScrubStub{}, btrfs, &GuardStub{}).ResetErrors())
+	config := &CheckConfigStub{}
+	kernelLog := &KernelStub{}
+	checks := NewChecks(&LsblkDisksStub{}, &SmartStub{}, &ScrubStub{}, btrfs, config, kernelLog, &GuardStub{}, log.Default())
+	assert.Nil(t, checks.ResetErrors())
 	assert.True(t, btrfs.reset)
+	assert.Len(t, kernelLog.marks, 1)
+	assert.Contains(t, kernelLog.marks[0], "syncloud: storage error counters reset ")
+	assert.Equal(t, kernelLog.marks[0], config.errorsResetMarker)
+
+	again := &KernelStub{}
+	assert.Nil(t, NewChecks(&LsblkDisksStub{}, &SmartStub{}, &ScrubStub{}, &BtrfsStub{mounted: true}, config, again, &GuardStub{}, log.Default()).ResetErrors())
+	assert.NotEqual(t, kernelLog.marks[0], again.marks[0])
 
 	unmounted := &BtrfsStub{}
 	assert.EqualError(t, newChecks(nil, &SmartStub{}, &ScrubStub{}, unmounted, &GuardStub{}).ResetErrors(), "no active btrfs disk array")
