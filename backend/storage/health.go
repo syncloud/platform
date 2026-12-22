@@ -26,8 +26,9 @@ type HealthBtrfs interface {
 	Mounted() bool
 }
 
-type HealthSchedule interface {
+type HealthConfig interface {
 	StorageCheckSchedule() model.CheckSchedule
+	StorageErrorsResetMarker() string
 }
 
 type HealthGuard interface {
@@ -35,28 +36,28 @@ type HealthGuard interface {
 }
 
 type Health struct {
-	lsblk    DisksLsblk
-	smart    HealthSmart
-	kernel   HealthKernel
-	ports    HealthPorts
-	scrub    HealthScrub
-	btrfs    HealthBtrfs
-	schedule HealthSchedule
-	guard    HealthGuard
-	logger   *zap.Logger
+	lsblk  DisksLsblk
+	smart  HealthSmart
+	kernel HealthKernel
+	ports  HealthPorts
+	scrub  HealthScrub
+	btrfs  HealthBtrfs
+	config HealthConfig
+	guard  HealthGuard
+	logger *zap.Logger
 }
 
-func NewHealth(lsblk DisksLsblk, smart HealthSmart, kernel HealthKernel, ports HealthPorts, scrub HealthScrub, btrfs HealthBtrfs, schedule HealthSchedule, guard HealthGuard, logger *zap.Logger) *Health {
+func NewHealth(lsblk DisksLsblk, smart HealthSmart, kernel HealthKernel, ports HealthPorts, scrub HealthScrub, btrfs HealthBtrfs, config HealthConfig, guard HealthGuard, logger *zap.Logger) *Health {
 	return &Health{
-		lsblk:    lsblk,
-		smart:    smart,
-		kernel:   kernel,
-		ports:    ports,
-		scrub:    scrub,
-		btrfs:    btrfs,
-		schedule: schedule,
-		guard:    guard,
-		logger:   logger,
+		lsblk:  lsblk,
+		smart:  smart,
+		kernel: kernel,
+		ports:  ports,
+		scrub:  scrub,
+		btrfs:  btrfs,
+		config: config,
+		guard:  guard,
+		logger: logger,
 	}
 }
 
@@ -65,13 +66,14 @@ func (h *Health) Get() (*model.StorageHealth, error) {
 	if err != nil {
 		return nil, err
 	}
-	events, err := h.kernel.Events()
+	all, err := h.kernel.Events()
 	if err != nil {
 		return nil, err
 	}
+	events := all.After(h.config.StorageErrorsResetMarker())
 	result := &model.StorageHealth{
 		Disks:    []model.DiskHealth{},
-		Schedule: h.schedule.StorageCheckSchedule(),
+		Schedule: h.config.StorageCheckSchedule(),
 		Busy:     h.guard.Check() != nil,
 	}
 	for _, disk := range disks {

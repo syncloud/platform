@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"github.com/syncloud/platform/storage/model"
 	"go.uber.org/zap"
 )
@@ -25,6 +26,11 @@ type ChecksBtrfs interface {
 type ChecksConfig interface {
 	StorageCheckSchedule() model.CheckSchedule
 	SetStorageCheckSchedule(schedule model.CheckSchedule)
+	SetStorageErrorsResetMarker(marker string)
+}
+
+type ChecksKernel interface {
+	Mark(text string) error
 }
 
 type ChecksGuard interface {
@@ -37,17 +43,19 @@ type Checks struct {
 	scrub  ChecksScrub
 	btrfs  ChecksBtrfs
 	config ChecksConfig
+	kernel ChecksKernel
 	guard  ChecksGuard
 	logger *zap.Logger
 }
 
-func NewChecks(lsblk DisksLsblk, smart ChecksSmart, scrub ChecksScrub, btrfs ChecksBtrfs, config ChecksConfig, guard ChecksGuard, logger *zap.Logger) *Checks {
+func NewChecks(lsblk DisksLsblk, smart ChecksSmart, scrub ChecksScrub, btrfs ChecksBtrfs, config ChecksConfig, kernel ChecksKernel, guard ChecksGuard, logger *zap.Logger) *Checks {
 	return &Checks{
 		lsblk:  lsblk,
 		smart:  smart,
 		scrub:  scrub,
 		btrfs:  btrfs,
 		config: config,
+		kernel: kernel,
 		guard:  guard,
 		logger: logger,
 	}
@@ -165,7 +173,15 @@ func (c *Checks) ResetErrors() error {
 		return fmt.Errorf("no active btrfs disk array")
 	}
 	c.logger.Info("resetting btrfs device error counters")
-	return c.btrfs.ResetErrors()
+	if err := c.btrfs.ResetErrors(); err != nil {
+		return err
+	}
+	marker := fmt.Sprintf("syncloud: storage error counters reset %s", uuid.New().String())
+	if err := c.kernel.Mark(marker); err != nil {
+		return err
+	}
+	c.config.SetStorageErrorsResetMarker(marker)
+	return nil
 }
 
 func (c *Checks) Schedule() model.CheckSchedule {
