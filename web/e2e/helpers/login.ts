@@ -75,6 +75,8 @@ export async function login(page: Page, opts: { user?: string; password?: string
 export async function logout(page: Page) {
   const url = `https://${fullDomain}/rest/logout`
   await waitForServing(page)
+  const loggedOut = page.waitForResponse(response => response.url().endsWith('/api/logout'))
   await page.goto(url)
+  await loggedOut
   await expect(page.locator('#username-textfield')).toBeVisible({ timeout: applicationsTimeout })
 }

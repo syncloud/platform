@@ -6,6 +6,8 @@ import { shoot } from '../helpers/screenshot'
 
 test.describe.configure({ mode: 'serial' })
 
+const sendLogsTimeout = 60000
+
 let page: Page
 
 test.beforeAll(async ({ browser }) => {
@@ -79,7 +81,9 @@ test('settings support', async ({}, testInfo) => {
 test('settings support send logs with a copy to support', async ({}, testInfo) => {
   await page.getByTestId('support-include').click()
   await expect(page.getByTestId('support-hint')).toContainText('Syncloud support')
+  const sent = page.waitForResponse(response => new URL(response.url()).pathname === '/rest/logs/send', { timeout: sendLogsTimeout })
   await page.getByTestId('support-send').click()
+  expect((await sent).status()).toBe(200)
   await expect(page.getByTestId('support-sent')).toContainText('Logs sent to your email and to Syncloud support.')
   await shoot(page, testInfo, 'settings_support_sent')
 })
