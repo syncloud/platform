@@ -78,7 +78,7 @@ func (d *Disks) apply(before []string, after []string, newUuid string, format bo
 	}
 
 	if format {
-		args := []string{"-U", newUuid, "-f", "-m", mode, "-d", mode}
+		args := []string{"-U", newUuid, "-f", "-K", "-O", "^block-group-tree", "-m", mode, "-d", mode}
 		args = append(args, after...)
 		output, err := d.executor.CombinedOutput(MKFS, args...)
 		if err != nil {

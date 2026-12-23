@@ -18,7 +18,13 @@ rm -f ${DISK}
 truncate -s 200M ${DISK}
 ${MKFS} -f ${DISK}
 ${BTRFS} inspect-internal dump-super ${DISK} | grep -q "^fsid"
+${MKFS} -f -K -O ^block-group-tree ${DISK}
+if ${BTRFS} inspect-internal dump-super ${DISK} | grep -q BLOCK_GROUP_TREE; then
+    exit 1
+fi
 rm -f ${DISK}
 
-! ${BUILD_DIR}/btrfs/lib/ld.so --library-path ${BUILD_DIR}/btrfs/lib --list ${BUILD_DIR}/btrfs/bin/btrfs.box | grep "not found"
+if ${BUILD_DIR}/btrfs/lib/ld.so --library-path ${BUILD_DIR}/btrfs/lib --list ${BUILD_DIR}/btrfs/bin/btrfs.box | grep "not found"; then
+    exit 1
+fi
 test -f ${BUILD_DIR}/btrfs/lib/libgcc_s.so.1

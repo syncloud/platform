@@ -369,7 +369,7 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 		return nil, err
 	}
 	err = c.Singleton(func(snapd *snap.Server, client *retryablehttp.Client) *snap.Snapd {
-		return snap.NewSnapd(snapd, client, logger)
+		return snap.NewSnapd(snapd, client.StandardClient(), logger)
 	})
 	if err != nil {
 		return nil, err

@@ -2,11 +2,14 @@ package snap
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/hashicorp/go-retryablehttp"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap"
 )
@@ -72,4 +75,87 @@ func TestSnapdVerifyFailsWhenVersionNeverMatches(t *testing.T) {
 func TestSnapdVerifyFailsOnError(t *testing.T) {
 	err := newSnapd(&InstalledVersionStub{err: fmt.Errorf("snapd down")}).verify("660")
 	assert.Error(t, err)
+}
+
+func newDownloadSnapd() *Snapd {
+	s := NewSnapd(&InstalledVersionStub{}, retryablehttp.NewClient().StandardClient(), zap.NewNop())
+	s.stallTimeout = 100 * time.Millisecond
+	return s
+}
+
+func downloadWithin(t *testing.T, s *Snapd, url, dst string) error {
+	done := make(chan error, 1)
+	go func() { done <- s.download(url, dst) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("download did not finish")
+		return nil
+	}
+}
+
+func TestSnapdDownloadFailsWhenServerStallsInBody(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+
+	err := downloadWithin(t, newDownloadSnapd(), server.URL, filepath.Join(t.TempDir(), "snapd.tar.gz"))
+	assert.ErrorContains(t, err, "download stalled")
+}
+
+func TestSnapdDownloadFailsWhenServerSendsNoResponse(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+
+	err := downloadWithin(t, newDownloadSnapd(), server.URL, filepath.Join(t.TempDir(), "snapd.tar.gz"))
+	assert.ErrorContains(t, err, "download stalled")
+}
+
+func TestSnapdDownloadKeepsGoingWhileDataArrives(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		for chunk := 0; chunk < 15; chunk++ {
+			_, _ = w.Write([]byte("x"))
+			w.(http.Flusher).Flush()
+			time.Sleep(50 * time.Millisecond)
+		}
+	}))
+	defer server.Close()
+	s := newDownloadSnapd()
+	s.stallTimeout = 500 * time.Millisecond
+	dst := filepath.Join(t.TempDir(), "snapd.tar.gz")
+
+	err := downloadWithin(t, s, server.URL, dst)
+
+	assert.NoError(t, err)
+	content, err := os.ReadFile(dst)
+	assert.NoError(t, err)
+	assert.Equal(t, "xxxxxxxxxxxxxxx", string(content))
+}
+
+func TestSnapdDownloadFailsOnBadStatus(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	err := downloadWithin(t, newDownloadSnapd(), server.URL, filepath.Join(t.TempDir(), "snapd.tar.gz"))
+	assert.ErrorContains(t, err, "404")
 }

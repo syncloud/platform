@@ -54,6 +54,7 @@ func TestSystem_RunsEveryStepInOrder(t *testing.T) {
 	assert.Equal(t, []string{"51"}, f.snapd.versions)
 	assert.Equal(t, StepInstaller, f.progress(t).Step)
 
+	f.store.installer.InstalledVersion = "51"
 	assert.NoError(t, f.system.Continue())
 	assert.Equal(t, []string{"bookworm"}, f.os.started)
 	assert.Equal(t, StepOs, f.progress(t).Step)
@@ -165,4 +166,17 @@ func TestSystem_UpgradesTheOsToTheTargetRedirectAllows(t *testing.T) {
 	assert.NoError(t, f.system.Request())
 	assert.NoError(t, f.system.Continue())
 	assert.Equal(t, []string{"bullseye"}, f.os.started)
+}
+
+func TestSystem_DoesNotUpgradeTheOsAfterAnInterruptedInstallerStep(t *testing.T) {
+	f := newFixture(t)
+	f.store.installed = "101"
+	assert.NoError(t, f.system.save(&Plan{Current: StepInstaller, Steps: []string{StepOs}}))
+
+	assert.Error(t, f.system.Continue())
+
+	assert.Len(t, f.os.started, 0)
+	assert.Equal(t, &Progress{Error: "os: installer 50 is older than 51, upgrade it first"}, f.progress(t))
+	assert.NoError(t, f.system.Request())
+	assert.Equal(t, StepInstaller, f.progress(t).Step)
 }

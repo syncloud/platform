@@ -791,7 +791,7 @@ def disk_writable(domain):
     run_ssh(domain, "touch /data/test.file", password=LOGS_SSH_PASSWORD)
 
 mkfs = {
-  'btrfs': '/snap/platform/current/btrfs/bin/mkfs.sh',
+  'btrfs': '/snap/platform/current/btrfs/bin/mkfs.sh -O ^block-group-tree',
   'ext4': 'mkfs.ext4'
 }
 @pytest.mark.parametrize("fs_type", ['ext4', 'btrfs'])
@@ -888,13 +888,12 @@ def test_storage_scrub_repairs_a_damaged_copy(loop_device, second_loop_device, d
     assert 'errors' in health['scrub'], health
     assert health['scrub']['corrected'] > 0, health
     assert health['scrub']['uncorrectable'] == 0, health
-    repaired = health['scrub']['started']
 
     response = session.post(url(domain, 'check'), verify=False)
     assert response.status_code == 200, response.text
     wait_for_response(session, url(domain, 'health'),
                       lambda r: r.json()['data']['scrub']['state'] == 'finished'
-                      and r.json()['data']['scrub']['started'] != repaired,
+                      and 'errors' not in r.json()['data']['scrub'],
                       attempts=60)
     health = storage_health(session, domain, artifact_dir, 'scrub.repaired')
     assert 'errors' not in health['scrub'], health

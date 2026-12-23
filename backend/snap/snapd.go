@@ -1,6 +1,7 @@
 package snap
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,7 @@ const (
 	SnapdKeepArchives   = 2
 	SnapdVerifyAttempts = 10
 	SnapdVerifyDelay    = 3 * time.Second
+	SnapdStallTimeout   = 2 * time.Minute
 )
 
 var snapdArchByGoArch = map[string]string{
@@ -36,18 +38,20 @@ type InstalledVersionProvider interface {
 }
 
 type Snapd struct {
-	version    InstalledVersionProvider
-	httpClient ExternalHttpClient
-	sleep      func(time.Duration)
-	logger     *zap.Logger
+	version      InstalledVersionProvider
+	httpClient   *http.Client
+	sleep        func(time.Duration)
+	stallTimeout time.Duration
+	logger       *zap.Logger
 }
 
-func NewSnapd(version InstalledVersionProvider, httpClient ExternalHttpClient, logger *zap.Logger) *Snapd {
+func NewSnapd(version InstalledVersionProvider, httpClient *http.Client, logger *zap.Logger) *Snapd {
 	return &Snapd{
-		version:    version,
-		httpClient: httpClient,
-		sleep:      time.Sleep,
-		logger:     logger,
+		version:      version,
+		httpClient:   httpClient,
+		sleep:        time.Sleep,
+		stallTimeout: SnapdStallTimeout,
+		logger:       logger,
 	}
 }
 
@@ -151,9 +155,19 @@ func (s *Snapd) arch() (string, error) {
 }
 
 func (s *Snapd) download(url, dst string) error {
-	resp, err := s.httpClient.Get(url)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	timer := time.AfterFunc(s.stallTimeout, func() {
+		cancel(fmt.Errorf("download stalled %s: no data for %s", url, s.stallTimeout))
+	})
+	defer timer.Stop()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
+	}
+	resp, err := s.httpClient.Do(request)
+	if err != nil {
+		return s.stalled(ctx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -164,7 +178,18 @@ func (s *Snapd) download(url, dst string) error {
 		return err
 	}
 	defer file.Close()
-	_, err = io.Copy(file, resp.Body)
+	_, err = io.Copy(file, NewStallReader(resp.Body, timer, s.stallTimeout))
+	if err != nil {
+		return s.stalled(ctx, err)
+	}
+	return nil
+}
+
+func (s *Snapd) stalled(ctx context.Context, err error) error {
+	cause := context.Cause(ctx)
+	if cause != nil {
+		return cause
+	}
 	return err
 }
 
