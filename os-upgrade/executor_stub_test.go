@@ -143,7 +143,8 @@ func (e *ExecutorStub) unpack(debs []string) {
 }
 
 func download(dir string, names []string) error {
-	for _, name := range names {
+	for _, target := range names {
+		name, _, _ := strings.Cut(target, "/")
 		err := os.WriteFile(filepath.Join(dir, name+"_1.0_all.deb"), nil, 0644)
 		if err != nil {
 			return err

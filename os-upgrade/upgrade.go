@@ -281,7 +281,11 @@ func (u *Upgrade) reinstall(from string, names []string) error {
 	if err != nil {
 		return err
 	}
-	err = u.aptIn(dir, append([]string{"download"}, names...)...)
+	var packages []string
+	for _, name := range names {
+		packages = append(packages, name+"/"+suite.Codename)
+	}
+	err = u.aptIn(dir, append([]string{"download"}, packages...)...)
 	if err != nil {
 		return err
 	}
