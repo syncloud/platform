@@ -994,6 +994,16 @@ def test_installer_version(domain, device, artifact_dir):
     assert response.status_code == 200, response.text
 
 
+def test_system_upgrade_finishes_a_saved_plan(domain, device):
+    plan = '/var/snap/platform/current/system-upgrade.json'
+    device.run_ssh("echo '{{}}' > {0}".format(plan))
+    session = device.login_v2()
+    wait_for_response(session, 'https://{0}/rest/upgrade'.format(domain),
+                      lambda r: r.json()['data']['running'] is False,
+                      attempts=30)
+    device.run_ssh('test ! -e {0}'.format(plan))
+
+
 def test_local_upgrade(app_archive_path, device_host):
     local_install(device_host, LOGS_SSH_PASSWORD, app_archive_path)
 
