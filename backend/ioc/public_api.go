@@ -10,7 +10,6 @@ import (
 	"github.com/syncloud/platform/cron"
 	"github.com/syncloud/platform/distro"
 	"github.com/syncloud/platform/event"
-	"github.com/syncloud/platform/hardware/lcd"
 	"github.com/syncloud/platform/health"
 	"github.com/syncloud/platform/identification"
 	"github.com/syncloud/platform/job"
@@ -73,7 +72,6 @@ func InitPublicApi(userConfig string, systemConfig string, backupDir string, var
 		backupService *backup.Backup,
 		cookies *session.Cookies,
 		backend *rest.Backend,
-		lcdDisplay *lcd.Display,
 		systemUpgrade *update.System,
 	) []Service {
 		return []Service{
@@ -81,9 +79,8 @@ func InitPublicApi(userConfig string, systemConfig string, backupDir string, var
 			cronService,
 			backupService,
 			cookies,
-			backend,
-			lcdDisplay,
 			systemUpgrade,
+			backend,
 		}
 	})
 	if err != nil {

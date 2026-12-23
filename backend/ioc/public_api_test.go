@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/syncloud/platform/rest"
 )
 
 func TestInitPublicApi(t *testing.T) {
@@ -33,6 +34,7 @@ config_dir: test
 	var services []Service
 	err = c.Resolve(&services)
 	assert.Nil(t, err)
-	assert.Len(t, services, 7)
+	assert.Len(t, services, 6)
+	assert.IsType(t, &rest.Backend{}, services[len(services)-1])
 
 }
