@@ -19,6 +19,7 @@ SSH_WINDOW_SECONDS = 30
 OLD_KEYRING = 'debian-archive-keyring_2019.1_all.deb'
 OLD_KEYRING_URL = 'https://snapshot.debian.org/file/725544d25979021dc1fb8b7e05e0119f47e77eda/' + OLD_KEYRING
 OLD_KEYRING_SHA256 = '9cefd8917f3d97a999c136aa87f04a3024408b5bc1de470de7d6dfa5e4bd4361'
+BULLSEYE_SSH_SERVER = '1:8.4p1-5+deb11u3'
 
 
 @pytest.fixture(scope="session")
@@ -44,6 +45,10 @@ def os_status(device):
 
 def ssh_server_state(device):
     return device.run_ssh("dpkg-query -W -f='\\${db:Status-Abbrev}' openssh-server", throw=True).strip()
+
+
+def ssh_server_version(device):
+    return device.run_ssh("dpkg-query -W -f='\\${Version}' openssh-server", throw=True).strip()
 
 
 def test_start(module_setup, device):
@@ -74,8 +79,9 @@ def test_keyring_as_old_as_the_first_images(device, project_dir):
 
 
 def test_ssh_server_left_needing_reinstall(device):
-    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok installed\\$/Status: install reinstreq unpacked/' /var/lib/dpkg/status", throw=True)
+    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/{{s/^Status: install ok installed\\$/Status: install reinstreq unpacked/;s/^Version: .*/Version: {0}/}}' /var/lib/dpkg/status".format(BULLSEYE_SSH_SERVER), throw=True)
     assert ssh_server_state(device) == 'iUR'
+    assert ssh_server_version(device) == BULLSEYE_SSH_SERVER
     output = device.run_ssh('dpkg --configure -a 2>&1; echo exit=\\$?', throw=False)
     assert 'exit=1' in output, output
 

@@ -214,7 +214,7 @@ func TestRun_ReinstallsPackagesDpkgCannotConfigure(t *testing.T) {
 	executor.states = []string{"iUR openssh-server", "iF  libfoo1"}
 	must(t, upgrade.Run())
 	failed := index(executor.ran, "dpkg --configure -a")
-	download := index(executor.ran, " download openssh-server")
+	download := index(executor.ran, " download openssh-server/buster")
 	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
 	fix := index(executor.ran, " install -f --no-remove")
 	configured := failed + 1 + index(executor.ran[failed+1:], "dpkg --configure -a")
@@ -242,7 +242,7 @@ func TestRun_ReinstallsHalfInstalledPackages(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "bullseye")
 	executor.states = []string{"iH  libfoo1"}
 	must(t, upgrade.Run())
-	if index(executor.ran, " download libfoo1") < 0 || index(executor.ran, "dpkg --unpack libfoo1_1.0_all.deb") < 0 {
+	if index(executor.ran, " download libfoo1/bullseye") < 0 || index(executor.ran, "dpkg --unpack libfoo1_1.0_all.deb") < 0 {
 		t.Fatalf("calls %v", executor.ran)
 	}
 }
@@ -250,9 +250,9 @@ func TestRun_ReinstallsHalfInstalledPackages(t *testing.T) {
 func TestRun_ReinstallFailureNamesBrokenPackages(t *testing.T) {
 	upgrade, executor, root := newUpgrade(t, "buster")
 	executor.states = []string{"iUR openssh-server", "iF  libfoo1"}
-	executor.failOn = " download openssh-server"
+	executor.failOn = " download openssh-server/buster"
 	err := upgrade.Run()
-	expected := "dpkg --configure -a: exit status 1; broken packages: openssh-server (reinst-required), libfoo1 (half-configured); reinstall failed: apt-get download openssh-server: exit status 1"
+	expected := "dpkg --configure -a: exit status 1; broken packages: openssh-server (reinst-required), libfoo1 (half-configured); reinstall failed: apt-get download openssh-server/buster: exit status 1"
 	if err == nil || err.Error() != expected {
 		t.Fatalf("error %v", err)
 	}
