@@ -214,7 +214,7 @@ func TestRun_ReinstallsPackagesDpkgCannotConfigure(t *testing.T) {
 	executor.states = []string{"iUR openssh-server", "iF  libfoo1"}
 	must(t, upgrade.Run())
 	failed := index(executor.ran, "dpkg --configure -a")
-	download := index(executor.ran, " download openssh-server/buster")
+	download := index(executor.ran, " download openssh-server=1.0")
 	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
 	fix := index(executor.ran, " install -f --no-remove")
 	configured := failed + 1 + index(executor.ran[failed+1:], "dpkg --configure -a")
@@ -238,11 +238,71 @@ func TestRun_ReinstallsPackagesDpkgCannotConfigure(t *testing.T) {
 	}
 }
 
+func TestRun_ReinstallsTheRecordedVersionFromTheNextReleaseWhenOnlyItHasIt(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "buster")
+	executor.states = []string{"iUR openssh-server"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.releaseOf = map[string]string{"openssh-server": "bullseye"}
+	must(t, upgrade.Run())
+	first := index(executor.ran, " download openssh-server=1:8.4p1-5+deb11u3")
+	second := first + 1 + index(executor.ran[first+1:], " download openssh-server=1:8.4p1-5+deb11u3")
+	keyringDownload := index(executor.ran, " download debian-archive-keyring")
+	keyring := index(executor.ran, "dpkg --install debian-archive-keyring_1.0_all.deb")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	hop := index(executor.ran, " full-upgrade --download-only")
+	if !(0 <= first && first < keyringDownload && keyringDownload < keyring && keyring < second && second < unpack && unpack < hop) {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	if !strings.Contains(executor.downloadFrom, " bullseye ") {
+		t.Fatalf("downloaded from %q", executor.downloadFrom)
+	}
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bookworm" || exists(t, filepath.Join(upgrade.workDir, "keyring")) || exists(t, filepath.Join(upgrade.workDir, "reinstall")) {
+		t.Fatalf("codename %s", codename)
+	}
+	if !strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm-security") {
+		t.Fatal("not on bookworm sources")
+	}
+}
+
+func TestRun_ReinstallsFromTheCurrentReleaseWhenItHasTheRecordedVersion(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iUR openssh-server"}
+	executor.versions = map[string]string{"openssh-server": "1:7.9p1-10+deb10u4"}
+	executor.releaseOf = map[string]string{"openssh-server": "buster"}
+	must(t, upgrade.Run())
+	if count(executor.ran, " download openssh-server=1:7.9p1-10+deb10u4") != 1 || has(executor.ran, "dpkg --install") {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	if !strings.Contains(executor.downloadFrom, " buster ") {
+		t.Fatalf("downloaded from %q", executor.downloadFrom)
+	}
+}
+
+func TestRun_ReinstallFailsWhenNoReleaseHasTheRecordedVersion(t *testing.T) {
+	upgrade, executor, root := newUpgrade(t, "buster")
+	executor.states = []string{"iUR openssh-server"}
+	executor.versions = map[string]string{"openssh-server": "1:9.2p1-2"}
+	executor.releaseOf = map[string]string{"openssh-server": "bookworm"}
+	err := upgrade.Run()
+	expected := "reinstall failed: apt-get download openssh-server=1:9.2p1-2: exit status 100: Can't find a source to download version of 'openssh-server'; dpkg --configure -a: exit status 1; broken packages: openssh-server (reinst-required)"
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error %v", err)
+	}
+	if has(executor.calls, "dpkg --unpack") || has(executor.calls, " full-upgrade") {
+		t.Fatalf("continued after the reinstall failed: %v", executor.calls)
+	}
+	if read(t, filepath.Join(root, "etc/apt/sources.list")) != "deb http://deb.debian.org/debian buster main\n" {
+		t.Fatal("sources not restored")
+	}
+}
+
 func TestRun_ReinstallsHalfInstalledPackages(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "bullseye")
 	executor.states = []string{"iH  libfoo1"}
 	must(t, upgrade.Run())
-	if index(executor.ran, " download libfoo1/bullseye") < 0 || index(executor.ran, "dpkg --unpack libfoo1_1.0_all.deb") < 0 {
+	if index(executor.ran, " download libfoo1=1.0") < 0 || index(executor.ran, "dpkg --unpack libfoo1_1.0_all.deb") < 0 {
 		t.Fatalf("calls %v", executor.ran)
 	}
 }
@@ -250,9 +310,9 @@ func TestRun_ReinstallsHalfInstalledPackages(t *testing.T) {
 func TestRun_ReinstallFailureNamesBrokenPackages(t *testing.T) {
 	upgrade, executor, root := newUpgrade(t, "buster")
 	executor.states = []string{"iUR openssh-server", "iF  libfoo1"}
-	executor.failOn = " download openssh-server/buster"
+	executor.failOn = " download openssh-server=1.0"
 	err := upgrade.Run()
-	expected := "dpkg --configure -a: exit status 1; broken packages: openssh-server (reinst-required), libfoo1 (half-configured); reinstall failed: apt-get download openssh-server/buster: exit status 1"
+	expected := "reinstall failed: apt-get download openssh-server=1.0: exit status 1; dpkg --configure -a: exit status 1; broken packages: openssh-server (reinst-required), libfoo1 (half-configured)"
 	if err == nil || err.Error() != expected {
 		t.Fatalf("error %v", err)
 	}
