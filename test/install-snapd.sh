@@ -18,4 +18,6 @@ rm -rf snapd
 wget --tries=10 --waitretry=5 --retry-connrefused http://apps.syncloud.org/apps/"${SNAPD}" --progress=dot:giga
 tar xzvf "${SNAPD}"
 mkdir -p /var/lib/snapd/snaps
+mkdir -p /etc/systemd/system/snapd.service.d
+printf '[Service]\nEnvironment=SNAPD_STANDBY_WAIT=24h\n' > /etc/systemd/system/snapd.service.d/standby.conf
 ./snapd/install.sh
