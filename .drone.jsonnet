@@ -17,6 +17,11 @@ local caddy_l4 = '0.1.2-syncloud.1';
 local xcaddy = '0.4.7';
 local python = '3.12-slim-bookworm';
 local alpine = '3.21';
+local redirect_test = {
+  amd64: 'sha256:14e9d5bb67e4568d0b99acf8f7ec1bbae2758d3a4bafcbb20d3584425d3f18e2',
+  arm64: 'sha256:751eb6dcbf5d886b75d2b11e5aa481b15eb36a8d8a18e9d2190ff4e5bdedd085',
+  arm: 'sha256:e370a785693676fa11078b5409b06457d6b97e86b71841a8305268f7ee6c6a83',
+};
 local visual_diff_skip_build = '3294';
 local ca_check_hosts = ['api.syncloud.it', 'api.store.syncloud.org', 'acme-v02.api.letsencrypt.org', 'apps.syncloud.org'];
 
@@ -389,7 +394,7 @@ local build(arch, testUI) = [{
     },
     {
       name: 'api.redirect',
-      image: 'syncloud/redirect-test-' + arch,
+      image: 'syncloud/redirect-test-' + arch + '@' + redirect_test[arch],
       environment: {
         SOCKET: 'tcp://:80',
         DOMAIN: 'redirect',
