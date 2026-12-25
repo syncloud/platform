@@ -24,6 +24,8 @@ type ExecutorStub struct {
 	keyringFrom  []string
 	downloadIn   string
 	downloadFrom string
+	versions     map[string]string
+	releaseOf    map[string]string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
@@ -53,6 +55,13 @@ func (e *ExecutorStub) RunIn(dir string, name string, arg ...string) error {
 	}
 	for i, value := range arg {
 		if value == "download" {
+			for _, target := range arg[i+1:] {
+				name, _, _ := strings.Cut(target, "=")
+				release, found := e.releaseOf[name]
+				if found && release != suiteOf(string(sources)) {
+					return errors.New("exit status 100: Can't find a source to download version of '" + name + "'")
+				}
+			}
 			e.downloadIn = dir
 			e.downloadFrom = string(sources)
 			return download(dir, arg[i+1:])
@@ -73,6 +82,13 @@ func (e *ExecutorStub) RunIn(dir string, name string, arg ...string) error {
 
 func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 	e.calls = append(e.calls, strings.Join(append([]string{name}, arg...), " "))
+	if name == "dpkg-query" && arg[1] == versionFormat {
+		version, found := e.versions[arg[2]]
+		if !found {
+			version = "1.0"
+		}
+		return []byte(version + "\n"), nil
+	}
 	if name == "dpkg-query" {
 		var lines []string
 		for _, pkg := range e.installed {
@@ -144,7 +160,7 @@ func (e *ExecutorStub) unpack(debs []string) {
 
 func download(dir string, names []string) error {
 	for _, target := range names {
-		name, _, _ := strings.Cut(target, "/")
+		name, _, _ := strings.Cut(target, "=")
 		err := os.WriteFile(filepath.Join(dir, name+"_1.0_all.deb"), nil, 0644)
 		if err != nil {
 			return err

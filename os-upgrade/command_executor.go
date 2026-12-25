@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -23,11 +25,30 @@ func (e *CommandExecutor) Run(name string, arg ...string) error {
 }
 
 func (e *CommandExecutor) RunIn(dir string, name string, arg ...string) error {
+	stderr, err := os.CreateTemp("", "os-upgrade-stderr-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(stderr.Name())
+	defer stderr.Close()
 	cmd := e.command(name, arg...)
 	cmd.Dir = dir
 	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	cmd.Stderr = stderr
+	runErr := cmd.Run()
+	output, err := os.ReadFile(stderr.Name())
+	if err != nil {
+		return errors.Join(runErr, err)
+	}
+	os.Stderr.Write(output)
+	if runErr == nil {
+		return nil
+	}
+	reason := failureReason(string(output))
+	if reason == "" {
+		return runErr
+	}
+	return fmt.Errorf("%w: %s", runErr, reason)
 }
 
 func (e *CommandExecutor) Output(name string, arg ...string) ([]byte, error) {

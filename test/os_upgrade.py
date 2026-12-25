@@ -20,6 +20,8 @@ OLD_KEYRING = 'debian-archive-keyring_2019.1_all.deb'
 OLD_KEYRING_URL = 'https://snapshot.debian.org/file/725544d25979021dc1fb8b7e05e0119f47e77eda/' + OLD_KEYRING
 OLD_KEYRING_SHA256 = '9cefd8917f3d97a999c136aa87f04a3024408b5bc1de470de7d6dfa5e4bd4361'
 BULLSEYE_SSH_SERVER = '1:8.4p1-5+deb11u3'
+CUT_OFF_SOURCES = 'deb [trusted=yes] http://deb.debian.org/debian bullseye main'
+DPKG_LOG_LINES = '{0}/dpkg-log-lines-before-upgrade'.format(TMP_DIR)
 
 
 @pytest.fixture(scope="session")
@@ -78,8 +80,13 @@ def test_keyring_as_old_as_the_first_images(device, project_dir):
     assert 'bullseye' not in keys, keys
 
 
-def test_ssh_server_left_needing_reinstall(device):
-    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/{{s/^Status: install ok installed\\$/Status: install reinstreq unpacked/;s/^Version: .*/Version: {0}/}}' /var/lib/dpkg/status".format(BULLSEYE_SSH_SERVER), throw=True)
+def test_ssh_upgrade_cut_off_mid_hop(device):
+    apt = 'apt-get -o Dir::Etc::SourceList={0}/cut-off.list -o Dir::Etc::SourceParts=/nonexistent'.format(TMP_DIR)
+    device.run_ssh("echo '{0}' > {1}/cut-off.list".format(CUT_OFF_SOURCES, TMP_DIR), throw=True)
+    device.run_ssh('{0} update'.format(apt), throw=True)
+    device.run_ssh('DEBIAN_FRONTEND=noninteractive {0} -y -o Dpkg::Options::=--force-confold install --no-remove openssh-client openssh-sftp-server openssh-server'.format(apt), throw=True)
+    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok installed\\$/Status: install reinstreq unpacked/' /var/lib/dpkg/status", throw=True)
+    device.run_ssh('wc -l < /var/log/dpkg.log > {0}'.format(DPKG_LOG_LINES), throw=True)
     assert ssh_server_state(device) == 'iUR'
     assert ssh_server_version(device) == BULLSEYE_SSH_SERVER
     output = device.run_ssh('dpkg --configure -a 2>&1; echo exit=\\$?', throw=False)
@@ -111,11 +118,13 @@ def test_upgrade(device):
 def test_ssh_server_reinstalled_first(device):
     log = device.run_ssh('journalctl -u platform-os-upgrade', throw=True)
     assert 'reinstalling openssh-server' in log, log[-3000:]
+    assert 'openssh-server={0} not in buster, trying bullseye'.format(BULLSEYE_SSH_SERVER) in log, log[-3000:]
     assert ssh_server_state(device) == 'ii'
 
 
 def test_ssh_restarts_right_after_its_upgrade(device):
-    log = device.run_ssh("grep -E ' (upgrade|configure) openssh-server:' /var/log/dpkg.log", throw=True)
+    before = int(device.run_ssh('cat {0}'.format(DPKG_LOG_LINES), throw=True).strip())
+    log = device.run_ssh("tail -n +{0} /var/log/dpkg.log | grep -E ' (upgrade|configure) openssh-server:'".format(before + 1), throw=True)
     upgraded = None
     windows = []
     for line in log.splitlines():
@@ -128,7 +137,7 @@ def test_ssh_restarts_right_after_its_upgrade(device):
         if fields[2] == 'configure' and upgraded is not None:
             windows.append((moment - upgraded).total_seconds())
             upgraded = None
-    assert len(windows) == 3, log
+    assert len(windows) == 2, log
     assert max(windows) <= SSH_WINDOW_SECONDS, '{0}\n{1}'.format(windows, log)
 
 

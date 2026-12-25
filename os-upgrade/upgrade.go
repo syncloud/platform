@@ -19,6 +19,8 @@ var aptUnits = []string{"apt-daily.timer", "apt-daily-upgrade.timer", "apt-daily
 
 const statusFormat = "-f=${db:Status-Abbrev} ${Package}\n"
 
+const versionFormat = "-f=${Version}\n"
+
 var brokenStates = map[byte]string{
 	'H': "half-installed",
 	'U': "unpacked",
@@ -99,7 +101,7 @@ func (u *Upgrade) Run() (err error) {
 	if err != nil {
 		return err
 	}
-	err = u.configure(from)
+	err = u.configure(from, path[0])
 	if err != nil {
 		return err
 	}
@@ -232,7 +234,7 @@ func (u *Upgrade) sourcesPath() string {
 	return filepath.Join(u.root, "etc/apt/sources.list")
 }
 
-func (u *Upgrade) configure(from string) error {
+func (u *Upgrade) configure(from string, next Suite) error {
 	err := u.run("dpkg", "--configure", "-a")
 	broken, queryErr := u.brokenPackages()
 	if queryErr != nil {
@@ -248,9 +250,9 @@ func (u *Upgrade) configure(from string) error {
 		return brokenError(err, broken)
 	}
 	u.logger.Printf("reinstalling %s", strings.Join(reinstall, " "))
-	reinstallErr := u.reinstall(from, reinstall)
+	reinstallErr := u.reinstall(from, next, reinstall)
 	if reinstallErr != nil {
-		return fmt.Errorf("%w; reinstall failed: %w", brokenError(err, broken), reinstallErr)
+		return fmt.Errorf("reinstall failed: %w; %w", reinstallErr, brokenError(err, broken))
 	}
 	err = u.run("dpkg", "--configure", "-a")
 	if err == nil {
@@ -263,41 +265,50 @@ func (u *Upgrade) configure(from string) error {
 	return brokenError(err, broken)
 }
 
-func (u *Upgrade) reinstall(from string, names []string) error {
-	suite, found := ReleaseSuite(from)
+func (u *Upgrade) reinstall(from string, next Suite, names []string) error {
+	current, found := ReleaseSuite(from)
 	if !found {
 		return fmt.Errorf("no sources for %s", from)
 	}
-	_, err := u.useSuite(suite)
-	if err != nil {
-		return err
-	}
-	dir := filepath.Join(u.workDir, "reinstall")
-	err = os.RemoveAll(dir)
-	if err != nil {
-		return err
-	}
-	err = os.MkdirAll(dir, 0700)
-	if err != nil {
-		return err
-	}
 	var packages []string
 	for _, name := range names {
-		packages = append(packages, name+"/"+suite.Codename)
-	}
-	err = u.aptIn(dir, append([]string{"download"}, packages...)...)
-	if err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	var debs []string
-	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".deb") {
-			debs = append(debs, entry.Name())
+		version, err := u.recordedVersion(name)
+		if err != nil {
+			return err
 		}
+		if version == "" {
+			packages = append(packages, name)
+		} else {
+			packages = append(packages, name+"="+version)
+		}
+	}
+	dir, err := u.emptyDir("reinstall")
+	if err != nil {
+		return err
+	}
+	_, err = u.useSuite(current)
+	if err != nil {
+		return err
+	}
+	missing, err := u.downloadEach(dir, packages)
+	if len(missing) > 0 {
+		u.logger.Printf("%s not in %s, trying %s", strings.Join(missing, " "), current.Codename, next.Codename)
+		err = u.refreshKeyring()
+		if err != nil {
+			return err
+		}
+		_, err = u.useSuite(next)
+		if err != nil {
+			return err
+		}
+		missing, err = u.downloadEach(dir, missing)
+		if len(missing) > 0 {
+			return err
+		}
+	}
+	debs, err := debsIn(dir)
+	if err != nil {
+		return err
 	}
 	err = u.runIn(dir, "dpkg", append([]string{"--unpack"}, debs...)...)
 	if err != nil {
@@ -308,6 +319,71 @@ func (u *Upgrade) reinstall(from string, names []string) error {
 		return err
 	}
 	return os.RemoveAll(dir)
+}
+
+func (u *Upgrade) recordedVersion(name string) (string, error) {
+	output, err := u.output("dpkg-query", "-W", versionFormat, name)
+	if err != nil {
+		return "", err
+	}
+	version, _, _ := strings.Cut(string(output), "\n")
+	return strings.TrimSpace(version), nil
+}
+
+func (u *Upgrade) downloadEach(dir string, packages []string) ([]string, error) {
+	var missing []string
+	var errs []error
+	for _, pkg := range packages {
+		err := u.aptIn(dir, "download", pkg)
+		if err != nil {
+			missing = append(missing, pkg)
+			errs = append(errs, err)
+		}
+	}
+	return missing, errors.Join(errs...)
+}
+
+func (u *Upgrade) refreshKeyring() error {
+	dir, err := u.emptyDir("keyring")
+	if err != nil {
+		return err
+	}
+	err = u.aptIn(dir, "download", "debian-archive-keyring")
+	if err != nil {
+		return err
+	}
+	debs, err := debsIn(dir)
+	if err != nil {
+		return err
+	}
+	err = u.runIn(dir, "dpkg", append([]string{"--install"}, debs...)...)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
+func (u *Upgrade) emptyDir(name string) (string, error) {
+	dir := filepath.Join(u.workDir, name)
+	err := os.RemoveAll(dir)
+	if err != nil {
+		return "", err
+	}
+	return dir, os.MkdirAll(dir, 0700)
+}
+
+func debsIn(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var debs []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".deb") {
+			debs = append(debs, entry.Name())
+		}
+	}
+	return debs, nil
 }
 
 func brokenError(err error, broken []BrokenPackage) error {
