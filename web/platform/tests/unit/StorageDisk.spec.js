@@ -3,7 +3,7 @@ import axios from 'axios'
 import MockAdapter from 'axios-mock-adapter'
 import flushPromises from 'flush-promises'
 import StorageDisk from '../../src/views/StorageDisk.vue'
-import { arrayDisks, arrayHealth } from './storageFixtures'
+import { arrayDisks, arrayHealth, nvmeSmart } from './storageFixtures'
 
 jest.setTimeout(30000)
 
@@ -121,5 +121,46 @@ test('Disk without self-test support has no test button', async () => {
   expect(wrapper.find('[data-testid="disk-smart"]').text()).toContain('Passed')
   expect(wrapper.find('[data-testid="disk-smart-test"]').exists()).toBe(false)
   expect(wrapper.find('[data-testid="disk-selftest"]').text()).toBe('Not supported by this disk')
+  wrapper.unmount()
+})
+
+test('NVMe disk shows media errors, spare and wear, and its last self-test', async () => {
+  const showError = jest.fn()
+  const health = arrayHealth()
+  health.disks[0].smart = nvmeSmart()
+  mockApi(health)
+  const wrapper = mountDisk('/dev/sda', showError)
+  await flushPromises()
+
+  expect(wrapper.find('[data-testid="disk-smart"]').text()).toBe('Passed, 17283 h powered on, 31 °C. Media errors 0, spare 100%, wear 0%')
+  expect(wrapper.find('[data-testid="disk-smart"]').classes()).not.toContain('disk-bad')
+  expect(wrapper.find('[data-testid="disk-selftest"]').text()).toBe('Short: Completed without error')
+  expect(wrapper.find('[data-testid="disk-selftest-log"]').text()).toBe('Short: Completed without error, at 17283 h')
+  wrapper.unmount()
+})
+
+test('NVMe disk with a running self-test disables the test button', async () => {
+  const showError = jest.fn()
+  const health = arrayHealth()
+  health.disks[0].smart = nvmeSmart({ self_test: { running: true, remaining_percent: 60 } })
+  mockApi(health)
+  const wrapper = mountDisk('/dev/sda', showError)
+  await flushPromises()
+
+  expect(wrapper.find('[data-testid="disk-selftest"]').text()).toBe('Running, 60% remaining')
+  expect(wrapper.find('[data-testid="disk-smart-test"]').attributes('disabled')).toBeDefined()
+  wrapper.unmount()
+})
+
+test('NVMe disk with media errors is marked bad', async () => {
+  const showError = jest.fn()
+  const health = arrayHealth()
+  health.disks[0].smart = nvmeSmart({ media_errors: 3 })
+  mockApi(health)
+  const wrapper = mountDisk('/dev/sda', showError)
+  await flushPromises()
+
+  expect(wrapper.find('[data-testid="disk-smart"]').text()).toBe('Passed, 17283 h powered on, 31 °C. Media errors 3, spare 100%, wear 0%')
+  expect(wrapper.find('[data-testid="disk-smart"]').classes()).toContain('disk-bad')
   wrapper.unmount()
 })

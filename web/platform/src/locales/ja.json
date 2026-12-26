@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "正常、稼働 {hours} 時間、{temperature} °C。代替処理済み {reallocated}、保留中 {pending}、修復不能 {uncorrectable}、ケーブル/コネクタのエラー {crc}",
     "smartFailed": "異常、稼働 {hours} 時間、{temperature} °C。代替処理済み {reallocated}、保留中 {pending}、修復不能 {uncorrectable}、ケーブル/コネクタのエラー {crc}",
+    "smartPassedNvme": "正常、稼働 {hours} 時間、{temperature} °C。メディアエラー {media}、予備領域 {spare}%、摩耗 {used}%",
+    "smartFailedNvme": "異常、稼働 {hours} 時間、{temperature} °C。メディアエラー {media}、予備領域 {spare}%、摩耗 {used}%",
     "smartNotAvailable": "このディスクでは利用できません",
     "selfTest": "セルフテスト",
     "selfTestRunning": "実行中、残り {percent}%",

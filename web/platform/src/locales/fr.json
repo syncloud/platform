@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "OK, {hours} h de fonctionnement, {temperature} °C. Réalloués {reallocated}, en attente {pending}, non corrigibles {uncorrectable}, erreurs câble/connecteur {crc}",
     "smartFailed": "ÉCHEC, {hours} h de fonctionnement, {temperature} °C. Réalloués {reallocated}, en attente {pending}, non corrigibles {uncorrectable}, erreurs câble/connecteur {crc}",
+    "smartPassedNvme": "OK, {hours} h de fonctionnement, {temperature} °C. Erreurs de support {media}, réserve {spare} %, usure {used} %",
+    "smartFailedNvme": "ÉCHEC, {hours} h de fonctionnement, {temperature} °C. Erreurs de support {media}, réserve {spare} %, usure {used} %",
     "smartNotAvailable": "Non disponible pour ce disque",
     "selfTest": "Autotest",
     "selfTestRunning": "En cours, {percent} % restants",

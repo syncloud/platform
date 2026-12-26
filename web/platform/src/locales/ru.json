@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "В норме, {hours} ч работы, {temperature} °C. Переназначено {reallocated}, ожидает {pending}, неисправимо {uncorrectable}, ошибки кабеля/разъёма {crc}",
     "smartFailed": "НЕИСПРАВЕН, {hours} ч работы, {temperature} °C. Переназначено {reallocated}, ожидает {pending}, неисправимо {uncorrectable}, ошибки кабеля/разъёма {crc}",
+    "smartPassedNvme": "В норме, {hours} ч работы, {temperature} °C. Ошибки носителя {media}, резерв {spare}%, износ {used}%",
+    "smartFailedNvme": "НЕИСПРАВЕН, {hours} ч работы, {temperature} °C. Ошибки носителя {media}, резерв {spare}%, износ {used}%",
     "smartNotAvailable": "Недоступно для этого диска",
     "selfTest": "Самотест",
     "selfTestRunning": "Выполняется, осталось {percent}%",
