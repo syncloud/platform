@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "Correcto, {hours} h encendido, {temperature} °C. Reasignados {reallocated}, pendientes {pending}, no corregibles {uncorrectable}, errores de cable/conector {crc}",
     "smartFailed": "FALLO, {hours} h encendido, {temperature} °C. Reasignados {reallocated}, pendientes {pending}, no corregibles {uncorrectable}, errores de cable/conector {crc}",
+    "smartPassedNvme": "Correcto, {hours} h encendido, {temperature} °C. Errores de medio {media}, reserva {spare} %, desgaste {used} %",
+    "smartFailedNvme": "FALLO, {hours} h encendido, {temperature} °C. Errores de medio {media}, reserva {spare} %, desgaste {used} %",
     "smartNotAvailable": "No disponible para este disco",
     "selfTest": "Autoprueba",
     "selfTestRunning": "En curso, queda un {percent}%",

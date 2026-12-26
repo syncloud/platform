@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "ठीक, {hours} घंटे चालू, {temperature} °C. पुनःआवंटित {reallocated}, लंबित {pending}, असुधार्य {uncorrectable}, केबल/कनेक्टर त्रुटियाँ {crc}",
     "smartFailed": "विफल, {hours} घंटे चालू, {temperature} °C. पुनःआवंटित {reallocated}, लंबित {pending}, असुधार्य {uncorrectable}, केबल/कनेक्टर त्रुटियाँ {crc}",
+    "smartPassedNvme": "ठीक, {hours} घंटे चालू, {temperature} °C. मीडिया त्रुटियाँ {media}, अतिरिक्त {spare}%, घिसाव {used}%",
+    "smartFailedNvme": "विफल, {hours} घंटे चालू, {temperature} °C. मीडिया त्रुटियाँ {media}, अतिरिक्त {spare}%, घिसाव {used}%",
     "smartNotAvailable": "इस डिस्क के लिए उपलब्ध नहीं",
     "selfTest": "स्व-परीक्षण",
     "selfTestRunning": "चल रहा है, {percent}% शेष",

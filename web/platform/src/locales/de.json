@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "Bestanden, {hours} h Betriebszeit, {temperature} °C. Neu zugewiesen {reallocated}, ausstehend {pending}, nicht korrigierbar {uncorrectable}, Kabel-/Steckerfehler {crc}",
     "smartFailed": "FEHLGESCHLAGEN, {hours} h Betriebszeit, {temperature} °C. Neu zugewiesen {reallocated}, ausstehend {pending}, nicht korrigierbar {uncorrectable}, Kabel-/Steckerfehler {crc}",
+    "smartPassedNvme": "Bestanden, {hours} h Betriebszeit, {temperature} °C. Medienfehler {media}, Reserve {spare} %, Verschleiß {used} %",
+    "smartFailedNvme": "FEHLGESCHLAGEN, {hours} h Betriebszeit, {temperature} °C. Medienfehler {media}, Reserve {spare} %, Verschleiß {used} %",
     "smartNotAvailable": "Für diese Festplatte nicht verfügbar",
     "selfTest": "Selbsttest",
     "selfTestRunning": "Läuft, {percent}% verbleibend",

@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "正常，已通电 {hours} 小时，{temperature} °C。重映射 {reallocated}，待映射 {pending}，无法修复 {uncorrectable}，线缆/接口错误 {crc}",
     "smartFailed": "故障，已通电 {hours} 小时，{temperature} °C。重映射 {reallocated}，待映射 {pending}，无法修复 {uncorrectable}，线缆/接口错误 {crc}",
+    "smartPassedNvme": "正常，已通电 {hours} 小时，{temperature} °C。介质错误 {media}，备用空间 {spare}%，磨损 {used}%",
+    "smartFailedNvme": "故障，已通电 {hours} 小时，{temperature} °C。介质错误 {media}，备用空间 {spare}%，磨损 {used}%",
     "smartNotAvailable": "此磁盘不支持",
     "selfTest": "自检",
     "selfTestRunning": "进行中，剩余 {percent}%",

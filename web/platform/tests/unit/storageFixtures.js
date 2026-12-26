@@ -65,3 +65,18 @@ export const arrayHealth = (overrides) => Object.assign({
   schedule: { enabled: false },
   busy: false
 }, overrides)
+
+export const nvmeSmart = (overrides) => Object.assign({
+  available: true,
+  self_test_supported: true,
+  passed: true,
+  media_errors: 0,
+  available_spare: 100,
+  percentage_used: 0,
+  power_on_hours: 17283,
+  temperature: 31,
+  self_test: { running: false, remaining_percent: 0, last_type: 'Short', last_status: 'Completed without error', last_passed: true, last_hours: 17283 },
+  log: [
+    { type: 'Short', status: 'Completed without error', passed: true, hours: 17283 }
+  ]
+}, overrides)

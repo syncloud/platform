@@ -18,6 +18,7 @@ func TestHealth_AtaWithoutSelfTestLog(t *testing.T) {
 	assert.Equal(t, int64(0), *health.CrcErrors)
 	assert.Equal(t, int64(8784), *health.PowerOnHours)
 	assert.Equal(t, int64(26), *health.Temperature)
+	assert.Nil(t, health.MediaErrors)
 	assert.False(t, health.SelfTest.Running)
 	assert.Equal(t, "completed without error", health.SelfTest.LastStatus)
 	assert.True(t, *health.SelfTest.LastPassed)
@@ -137,4 +138,47 @@ func TestStartShortTest_FailureWithoutMessage(t *testing.T) {
 	err := NewSmartctl(executor, log.Default()).StartShortTest("/dev/sda")
 
 	assert.EqualError(t, err, "smartctl failed with exit status 4")
+}
+
+func TestHealth_NvmeSelfTestDone(t *testing.T) {
+	executor := &ExecutorStub{responses: map[string]string{"-j -a /dev/nvme0n1": "nvme-self-test-done.json"}}
+	health := NewSmartctl(executor, log.Default()).Health("/dev/nvme0n1")
+
+	assert.True(t, health.Available)
+	assert.True(t, health.SelfTestSupported)
+	assert.True(t, *health.Passed)
+	assert.Equal(t, int64(17283), *health.PowerOnHours)
+	assert.Equal(t, int64(31), *health.Temperature)
+	assert.Equal(t, int64(0), *health.MediaErrors)
+	assert.Equal(t, int64(100), *health.AvailableSpare)
+	assert.Equal(t, int64(0), *health.PercentageUsed)
+	assert.Nil(t, health.Reallocated)
+	assert.Nil(t, health.CrcErrors)
+	assert.False(t, health.SelfTest.Running)
+	assert.Equal(t, "Short", health.SelfTest.LastType)
+	assert.Equal(t, "Completed without error", health.SelfTest.LastStatus)
+	assert.True(t, *health.SelfTest.LastPassed)
+	assert.Equal(t, int64(17283), *health.SelfTest.LastHours)
+	passed := true
+	assert.Len(t, health.Log, 5)
+	assert.Equal(t, model.SmartLogEntry{Type: "Short", Status: "Completed without error", Passed: &passed, Hours: 17283}, health.Log[0])
+}
+
+func TestHealth_NvmeSelfTestRunning(t *testing.T) {
+	executor := &ExecutorStub{responses: map[string]string{"-j -a /dev/nvme0n1": "nvme-self-test-running.json"}}
+	health := NewSmartctl(executor, log.Default()).Health("/dev/nvme0n1")
+
+	assert.True(t, health.SelfTest.Running)
+	assert.Equal(t, 60, health.SelfTest.RemainingPercent)
+}
+
+func TestStartShortTest_AlreadyRunning(t *testing.T) {
+	executor := &ExecutorStub{responses: map[string]string{
+		"-j -a /dev/nvme0n1":       "nvme-self-test-running.json",
+		"-j -t short /dev/nvme0n1": "nvme-self-test-in-progress.json",
+	}}
+	err := NewSmartctl(executor, log.Default()).StartShortTest("/dev/nvme0n1")
+
+	assert.EqualError(t, err, "a self-test is already running")
+	assert.Equal(t, []string{"-j -a /dev/nvme0n1"}, executor.calls)
 }

@@ -298,6 +298,8 @@
     "smart": "SMART",
     "smartPassed": "سليم، {hours} ساعة تشغيل، {temperature} °م. معاد تخصيصها {reallocated}، معلقة {pending}، غير قابلة للتصحيح {uncorrectable}، أخطاء الكابل/الموصل {crc}",
     "smartFailed": "معطل، {hours} ساعة تشغيل، {temperature} °م. معاد تخصيصها {reallocated}، معلقة {pending}، غير قابلة للتصحيح {uncorrectable}، أخطاء الكابل/الموصل {crc}",
+    "smartPassedNvme": "سليم، {hours} ساعة تشغيل، {temperature} °م. أخطاء الوسائط {media}، الاحتياطي {spare}%، الاهتراء {used}%",
+    "smartFailedNvme": "معطل، {hours} ساعة تشغيل، {temperature} °م. أخطاء الوسائط {media}، الاحتياطي {spare}%، الاهتراء {used}%",
     "smartNotAvailable": "غير متاح لهذا القرص",
     "selfTest": "الاختبار الذاتي",
     "selfTestRunning": "قيد التشغيل، متبقٍ {percent}%",

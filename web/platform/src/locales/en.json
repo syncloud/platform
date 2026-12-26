@@ -333,6 +333,8 @@
     "smart": "SMART",
     "smartPassed": "Passed, {hours} h powered on, {temperature} °C. Reallocated {reallocated}, pending {pending}, uncorrectable {uncorrectable}, cable/connector errors {crc}",
     "smartFailed": "FAILED, {hours} h powered on, {temperature} °C. Reallocated {reallocated}, pending {pending}, uncorrectable {uncorrectable}, cable/connector errors {crc}",
+    "smartPassedNvme": "Passed, {hours} h powered on, {temperature} °C. Media errors {media}, spare {spare}%, wear {used}%",
+    "smartFailedNvme": "FAILED, {hours} h powered on, {temperature} °C. Media errors {media}, spare {spare}%, wear {used}%",
     "smartNotAvailable": "Not available for this disk",
     "selfTest": "Self-test",
     "selfTestRunning": "Running, {percent}% remaining",

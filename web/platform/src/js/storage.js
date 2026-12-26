@@ -20,7 +20,7 @@ export function diskStatus (disk, health) {
   }
   const smart = health.smart
   const testFailed = smart.self_test && smart.self_test.last_passed === false
-  if (disk.has_errors || health.io.count > 0 || testFailed || (smart.available && (smart.passed === false || smart.pending > 0 || smart.offline_uncorrectable > 0))) {
+  if (disk.has_errors || health.io.count > 0 || testFailed || (smart.available && (smart.passed === false || smart.pending > 0 || smart.offline_uncorrectable > 0 || smart.media_errors > 0))) {
     return 'error'
   }
   if (health.link.count > 0 || (smart.available && (smart.crc_errors > 0 || smart.reallocated > 0))) {
@@ -30,12 +30,21 @@ export function diskStatus (disk, health) {
 }
 
 export function smartBad (smart) {
-  return smart.available && (smart.passed === false || [smart.reallocated, smart.pending, smart.offline_uncorrectable, smart.crc_errors].some(v => v > 0))
+  return smart.available && (smart.passed === false || [smart.reallocated, smart.pending, smart.offline_uncorrectable, smart.crc_errors, smart.media_errors].some(v => v > 0))
 }
 
 export function smartText (t, smart) {
   if (!smart.available) {
     return t('storage.smartNotAvailable')
+  }
+  if (smart.media_errors !== undefined) {
+    return t(smart.passed ? 'storage.smartPassedNvme' : 'storage.smartFailedNvme', {
+      hours: value(smart.power_on_hours),
+      temperature: value(smart.temperature),
+      media: smart.media_errors,
+      spare: value(smart.available_spare),
+      used: value(smart.percentage_used)
+    })
   }
   return t(smart.passed ? 'storage.smartPassed' : 'storage.smartFailed', {
     hours: value(smart.power_on_hours),

@@ -1,0 +1,30 @@
+{
+  "json_format_version": [
+    1,
+    0
+  ],
+  "smartctl": {
+    "version": [
+      7,
+      5
+    ],
+    "argv": [
+      "smartctl",
+      "-j",
+      "-t",
+      "short",
+      "/dev/nvme0n1"
+    ],
+    "exit_status": 4
+  },
+  "local_time": {
+    "time_t": 1798277771,
+    "asctime": "Sat Dec 26 10:36:11 2026 CET"
+  },
+  "device": {
+    "name": "/dev/nvme0n1",
+    "info_name": "/dev/nvme0n1",
+    "type": "nvme",
+    "protocol": "NVMe"
+  }
+}

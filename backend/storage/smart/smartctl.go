@@ -47,6 +47,9 @@ func (s *Smartctl) StartShortTest(device string) error {
 	if !output.SelfTestSupported() {
 		return errors.New(SelfTestNotSupported)
 	}
+	if output.selfTest().Running {
+		return errors.New(SelfTestRunning)
+	}
 	result, err := s.run(append(deviceType, "-t", "short", device)...)
 	if err != nil {
 		return err

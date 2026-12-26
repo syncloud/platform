@@ -12,18 +12,21 @@ const (
 	AttributeCrcErrors            = 199
 	NotAvailable                  = "SMART is not available for this disk"
 	SelfTestNotSupported          = "this disk does not support self-tests"
+	SelfTestRunning               = "a self-test is already running"
 	LogEntries                    = 5
 )
 
 type Output struct {
-	Smartctl     Info               `json:"smartctl"`
-	SmartStatus  *Status            `json:"smart_status"`
-	AtaSmartData *AtaSmartData      `json:"ata_smart_data"`
-	Attributes   *AtaAttributes     `json:"ata_smart_attributes"`
-	PowerOnTime  *PowerOnTime       `json:"power_on_time"`
-	Temperature  *Temperature       `json:"temperature"`
-	SelfTestLog  *SelfTestLog       `json:"ata_smart_self_test_log"`
-	NvmeCommands *NvmeAdminCommands `json:"nvme_optional_admin_commands"`
+	Smartctl        Info               `json:"smartctl"`
+	SmartStatus     *Status            `json:"smart_status"`
+	AtaSmartData    *AtaSmartData      `json:"ata_smart_data"`
+	Attributes      *AtaAttributes     `json:"ata_smart_attributes"`
+	PowerOnTime     *PowerOnTime       `json:"power_on_time"`
+	Temperature     *Temperature       `json:"temperature"`
+	SelfTestLog     *SelfTestLog       `json:"ata_smart_self_test_log"`
+	NvmeSelfTestLog *NvmeSelfTestLog   `json:"nvme_self_test_log"`
+	NvmeHealth      *NvmeHealthLog     `json:"nvme_smart_health_information_log"`
+	NvmeCommands    *NvmeAdminCommands `json:"nvme_optional_admin_commands"`
 }
 
 func (o *Output) Supported() bool {
@@ -78,6 +81,14 @@ func (o *Output) Health() model.SmartHealth {
 		current := o.Temperature.Current
 		health.Temperature = &current
 	}
+	if o.NvmeHealth != nil {
+		mediaErrors := o.NvmeHealth.MediaErrors
+		spare := o.NvmeHealth.AvailableSpare
+		used := o.NvmeHealth.PercentageUsed
+		health.MediaErrors = &mediaErrors
+		health.AvailableSpare = &spare
+		health.PercentageUsed = &used
+	}
 	health.SelfTest = o.selfTest()
 	health.Log = o.log()
 	return health
@@ -85,19 +96,28 @@ func (o *Output) Health() model.SmartHealth {
 
 func (o *Output) log() []model.SmartLogEntry {
 	entries := []model.SmartLogEntry{}
-	if o.SelfTestLog == nil {
-		return entries
-	}
-	for i, entry := range o.SelfTestLog.Standard.Table {
-		if i == LogEntries {
-			break
+	if o.SelfTestLog != nil {
+		for _, entry := range o.SelfTestLog.Standard.Table {
+			entries = append(entries, model.SmartLogEntry{
+				Type:   entry.Type.String,
+				Status: entry.Status.String,
+				Passed: entry.Status.Passed,
+				Hours:  entry.LifetimeHours,
+			})
 		}
-		entries = append(entries, model.SmartLogEntry{
-			Type:   entry.Type.String,
-			Status: entry.Status.String,
-			Passed: entry.Status.Passed,
-			Hours:  entry.LifetimeHours,
-		})
+	}
+	if o.NvmeSelfTestLog != nil {
+		for _, entry := range o.NvmeSelfTestLog.Table {
+			entries = append(entries, model.SmartLogEntry{
+				Type:   entry.Code.String,
+				Status: entry.Result.String,
+				Passed: entry.Passed(),
+				Hours:  entry.PowerOnHours,
+			})
+		}
+	}
+	if len(entries) > LogEntries {
+		entries = entries[:LogEntries]
 	}
 	return entries
 }
@@ -121,6 +141,20 @@ func (o *Output) selfTest() model.SmartTestResult {
 		result.LastStatus = last.Status.String
 		result.LastPassed = last.Status.Passed
 		result.LastHours = &hours
+	}
+	if o.NvmeSelfTestLog != nil {
+		if o.NvmeSelfTestLog.Running() {
+			result.Running = true
+			result.RemainingPercent = 100 - o.NvmeSelfTestLog.CompletionPercent
+		}
+		if len(o.NvmeSelfTestLog.Table) > 0 {
+			last := o.NvmeSelfTestLog.Table[0]
+			hours := last.PowerOnHours
+			result.LastType = last.Code.String
+			result.LastStatus = last.Result.String
+			result.LastPassed = last.Passed()
+			result.LastHours = &hours
+		}
 	}
 	return result
 }
