@@ -25,6 +25,7 @@ type ExecutorStub struct {
 	downloadIn   string
 	downloadFrom string
 	versions     map[string]string
+	candidates   map[string]string
 	releaseOf    map[string]string
 }
 
@@ -83,11 +84,15 @@ func (e *ExecutorStub) RunIn(dir string, name string, arg ...string) error {
 func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 	e.calls = append(e.calls, strings.Join(append([]string{name}, arg...), " "))
 	if name == "dpkg-query" && arg[1] == versionFormat {
-		version, found := e.versions[arg[2]]
+		return []byte(e.version(arg[2]) + "\n"), nil
+	}
+	if name == "apt-cache" && arg[0] == "show" {
+		pkg := arg[len(arg)-1]
+		version, found := e.candidates[pkg]
 		if !found {
-			version = "1.0"
+			version = e.version(pkg)
 		}
-		return []byte(version + "\n"), nil
+		return []byte("Package: " + pkg + "\nVersion: " + version + "\n"), nil
 	}
 	if name == "dpkg-query" {
 		var lines []string
@@ -131,6 +136,14 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(" release v=1,o=Debian,a=stable,n=" + suiteOf(string(sources)) + ",l=Debian,c=main,b=amd64\n"), nil
+}
+
+func (e *ExecutorStub) version(name string) string {
+	version, found := e.versions[name]
+	if !found {
+		return "1.0"
+	}
+	return version
 }
 
 func (e *ExecutorStub) reinstRequired() bool {

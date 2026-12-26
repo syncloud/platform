@@ -330,6 +330,20 @@ func (u *Upgrade) recordedVersion(name string) (string, error) {
 	return strings.TrimSpace(version), nil
 }
 
+func (u *Upgrade) candidateVersion(name string) (string, error) {
+	output, err := u.output("apt-cache", "show", "--no-all-versions", name)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(output), "\n") {
+		version, found := strings.CutPrefix(line, "Version: ")
+		if found {
+			return strings.TrimSpace(version), nil
+		}
+	}
+	return "", fmt.Errorf("apt has no candidate for %s", name)
+}
+
 func (u *Upgrade) downloadEach(dir string, packages []string) ([]string, error) {
 	var missing []string
 	var errs []error
@@ -344,11 +358,23 @@ func (u *Upgrade) downloadEach(dir string, packages []string) ([]string, error) 
 }
 
 func (u *Upgrade) refreshKeyring() error {
+	installed, err := u.recordedVersion("debian-archive-keyring")
+	if err != nil {
+		return err
+	}
+	candidate, err := u.candidateVersion("debian-archive-keyring")
+	if err != nil {
+		return err
+	}
+	if candidate == installed {
+		u.logger.Printf("debian-archive-keyring %s is already the newest version", installed)
+		return nil
+	}
 	dir, err := u.emptyDir("keyring")
 	if err != nil {
 		return err
 	}
-	err = u.aptIn(dir, "download", "debian-archive-keyring")
+	err = u.aptIn(dir, "download", "debian-archive-keyring="+candidate)
 	if err != nil {
 		return err
 	}

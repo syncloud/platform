@@ -241,12 +241,13 @@ func TestRun_ReinstallsPackagesDpkgCannotConfigure(t *testing.T) {
 func TestRun_ReinstallsTheRecordedVersionFromTheNextReleaseWhenOnlyItHasIt(t *testing.T) {
 	upgrade, executor, root := newUpgrade(t, "buster")
 	executor.states = []string{"iUR openssh-server"}
-	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3", "debian-archive-keyring": "2019.1"}
+	executor.candidates = map[string]string{"debian-archive-keyring": "2019.1+deb10u2"}
 	executor.releaseOf = map[string]string{"openssh-server": "bullseye"}
 	must(t, upgrade.Run())
 	first := index(executor.ran, " download openssh-server=1:8.4p1-5+deb11u3")
 	second := first + 1 + index(executor.ran[first+1:], " download openssh-server=1:8.4p1-5+deb11u3")
-	keyringDownload := index(executor.ran, " download debian-archive-keyring")
+	keyringDownload := index(executor.ran, " download debian-archive-keyring=2019.1+deb10u2")
 	keyring := index(executor.ran, "dpkg --install debian-archive-keyring_1.0_all.deb")
 	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
 	hop := index(executor.ran, " full-upgrade --download-only")
@@ -263,6 +264,26 @@ func TestRun_ReinstallsTheRecordedVersionFromTheNextReleaseWhenOnlyItHasIt(t *te
 	}
 	if !strings.Contains(read(t, filepath.Join(root, "etc/apt/sources.list")), "bookworm-security") {
 		t.Fatal("not on bookworm sources")
+	}
+}
+
+func TestRun_ReinstallsFromTheNextReleaseWithAKeyringNewerThanTheCurrentRelease(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iUR openssh-server"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3", "debian-archive-keyring": "2021.1.1"}
+	executor.releaseOf = map[string]string{"openssh-server": "bullseye", "debian-archive-keyring": "bullseye"}
+	must(t, upgrade.Run())
+	if has(executor.ran, " download debian-archive-keyring") || has(executor.ran, "dpkg --install") {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	second := index(executor.ran[index(executor.ran, " download openssh-server=1:8.4p1-5+deb11u3")+1:], " download openssh-server=1:8.4p1-5+deb11u3")
+	if second < 0 || !strings.Contains(executor.downloadFrom, " bullseye ") {
+		t.Fatalf("downloaded from %q, calls %v", executor.downloadFrom, executor.ran)
+	}
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bookworm" {
+		t.Fatalf("codename %s", codename)
 	}
 }
 
