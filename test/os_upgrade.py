@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.request
 from datetime import datetime
@@ -20,7 +21,10 @@ OLD_KEYRING = 'debian-archive-keyring_2019.1_all.deb'
 OLD_KEYRING_URL = 'https://snapshot.debian.org/file/725544d25979021dc1fb8b7e05e0119f47e77eda/' + OLD_KEYRING
 OLD_KEYRING_SHA256 = '9cefd8917f3d97a999c136aa87f04a3024408b5bc1de470de7d6dfa5e4bd4361'
 BULLSEYE_SSH_SERVER = '1:8.4p1-5+deb11u3'
-CUT_OFF_SOURCES = 'deb [trusted=yes] http://deb.debian.org/debian bullseye main'
+BUSTER_SSH = '1:7.9p1-'
+BULLSEYE_KEYRING = '2021.1.1'
+BUSTER_SOURCES = ['deb http://archive.debian.org/debian buster main', 'deb http://archive.debian.org/debian-security buster/updates main']
+BULLSEYE_SOURCES = ['deb http://deb.debian.org/debian bullseye main']
 DPKG_LOG_LINES = '{0}/dpkg-log-lines-before-upgrade'.format(TMP_DIR)
 
 
@@ -49,8 +53,18 @@ def ssh_server_state(device):
     return device.run_ssh("dpkg-query -W -f='\\${db:Status-Abbrev}' openssh-server", throw=True).strip()
 
 
-def ssh_server_version(device):
-    return device.run_ssh("dpkg-query -W -f='\\${Version}' openssh-server", throw=True).strip()
+def package_version(device, name):
+    return device.run_ssh("dpkg-query -W -f='\\${{Version}}' {0}".format(name), throw=True).strip()
+
+
+def cut_off_apt(device, name, sources):
+    path = '{0}/{1}.list'.format(TMP_DIR, name)
+    device.run_ssh('rm -f {0}'.format(path), throw=True)
+    for line in sources:
+        device.run_ssh("echo '{0}' >> {1}".format(line, path), throw=True)
+    apt = 'DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold -o Acquire::Check-Valid-Until=false -o Dir::Etc::SourceList={0} -o Dir::Etc::SourceParts=/nonexistent'.format(path)
+    device.run_ssh('{0} update'.format(apt), throw=True)
+    return apt
 
 
 def test_start(module_setup, device):
@@ -81,16 +95,25 @@ def test_keyring_as_old_as_the_first_images(device, project_dir):
 
 
 def test_ssh_upgrade_cut_off_mid_hop(device):
-    apt = 'apt-get -o Dir::Etc::SourceList={0}/cut-off.list -o Dir::Etc::SourceParts=/nonexistent'.format(TMP_DIR)
-    device.run_ssh("echo '{0}' > {1}/cut-off.list".format(CUT_OFF_SOURCES, TMP_DIR), throw=True)
-    device.run_ssh('{0} update'.format(apt), throw=True)
-    device.run_ssh('DEBIAN_FRONTEND=noninteractive {0} -y -o Dpkg::Options::=--force-confold install --no-remove openssh-client openssh-sftp-server openssh-server'.format(apt), throw=True)
-    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok installed\\$/Status: install reinstreq unpacked/' /var/lib/dpkg/status", throw=True)
+    buster = cut_off_apt(device, 'buster', BUSTER_SOURCES)
+    device.run_ssh('{0} install --only-upgrade debian-archive-keyring'.format(buster), throw=True)
+    bullseye = cut_off_apt(device, 'bullseye', BULLSEYE_SOURCES)
+    dependencies = '{0}/ssh-dependencies'.format(TMP_DIR)
+    device.run_ssh("{0} -s install --only-upgrade --no-remove openssh-server openssh-client openssh-sftp-server | grep '^Inst ' | grep -v '^Inst openssh-' | cut -d' ' -f2 > {1}".format(bullseye, dependencies), throw=True)
+    listed = device.run_ssh('cat {0}'.format(dependencies), throw=True)
+    assert 'libcrypt1' in listed.split(), listed
+    device.run_ssh('xargs env {0} install --no-remove debian-archive-keyring < {1}'.format(bullseye, dependencies), throw=True)
+    device.run_ssh('cd {0} && {1} download openssh-server={2}'.format(TMP_DIR, bullseye, BULLSEYE_SSH_SERVER), throw=True)
+    device.run_ssh('dpkg --unpack {0}/openssh-server_*.deb && rm {0}/openssh-server_*.deb && systemctl restart ssh'.format(TMP_DIR), throw=True)
+    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok unpacked\\$/Status: install reinstreq unpacked/' /var/lib/dpkg/status", throw=True)
     device.run_ssh('wc -l < /var/log/dpkg.log > {0}'.format(DPKG_LOG_LINES), throw=True)
     assert ssh_server_state(device) == 'iUR'
-    assert ssh_server_version(device) == BULLSEYE_SSH_SERVER
+    assert package_version(device, 'openssh-server') == BULLSEYE_SSH_SERVER
+    assert package_version(device, 'openssh-client').startswith(BUSTER_SSH)
+    assert package_version(device, 'debian-archive-keyring').startswith(BULLSEYE_KEYRING)
     output = device.run_ssh('dpkg --configure -a 2>&1; echo exit=\\$?', throw=False)
     assert 'exit=1' in output, output
+    assert 'openssh-server depends on openssh-client (= {0})'.format(BULLSEYE_SSH_SERVER) in output, output
 
 
 def test_buster_offers_bookworm(device):
@@ -119,6 +142,7 @@ def test_ssh_server_reinstalled_first(device):
     log = device.run_ssh('journalctl -u platform-os-upgrade', throw=True)
     assert 'reinstalling openssh-server' in log, log[-3000:]
     assert 'openssh-server={0} not in buster, trying bullseye'.format(BULLSEYE_SSH_SERVER) in log, log[-3000:]
+    assert re.search(r'debian-archive-keyring {0}\S* is already the newest version'.format(re.escape(BULLSEYE_KEYRING)), log), log[-3000:]
     assert ssh_server_state(device) == 'ii'
 
 
