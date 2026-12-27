@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -27,6 +28,7 @@ type ExecutorStub struct {
 	versions     map[string]string
 	candidates   map[string]string
 	releaseOf    map[string]string
+	unpublished  []string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
@@ -59,7 +61,7 @@ func (e *ExecutorStub) RunIn(dir string, name string, arg ...string) error {
 			for _, target := range arg[i+1:] {
 				name, _, _ := strings.Cut(target, "=")
 				release, found := e.releaseOf[name]
-				if found && release != suiteOf(string(sources)) {
+				if found && release != suiteOf(string(sources)) || slices.Contains(e.unpublished, target) {
 					return errors.New("exit status 100: Can't find a source to download version of '" + name + "'")
 				}
 			}

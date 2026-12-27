@@ -287,6 +287,28 @@ func TestRun_ReinstallsFromTheNextReleaseWithAKeyringNewerThanTheCurrentRelease(
 	}
 }
 
+func TestRun_ReinstallsTheNextReleasesNewerVersionWhenNoReleaseHasTheRecordedOne(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iUR openssh-server"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
+	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1"}
+	must(t, upgrade.Run())
+	if count(executor.ran, " download openssh-server=1:8.4p1-5+deb11u1") != 2 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	newer := index(executor.ran, " download openssh-server=1:8.4p1-5+deb11u3")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	if newer < 0 || unpack < newer || !strings.Contains(executor.downloadFrom, " bullseye ") {
+		t.Fatalf("downloaded from %q, calls %v", executor.downloadFrom, executor.ran)
+	}
+	codename, err := upgrade.release.Codename()
+	must(t, err)
+	if codename != "bookworm" {
+		t.Fatalf("codename %s", codename)
+	}
+}
+
 func TestRun_ReinstallsFromTheCurrentReleaseWhenItHasTheRecordedVersion(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "buster")
 	executor.states = []string{"iUR openssh-server"}
