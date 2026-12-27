@@ -303,7 +303,10 @@ func (u *Upgrade) reinstall(from string, next Suite, names []string) error {
 		}
 		missing, err = u.downloadEach(dir, missing)
 		if len(missing) > 0 {
-			return err
+			missing, err = u.downloadNewer(dir, next.Codename, missing, err)
+			if len(missing) > 0 {
+				return err
+			}
 		}
 	}
 	debs, err := debsIn(dir)
@@ -355,6 +358,23 @@ func (u *Upgrade) downloadEach(dir string, packages []string) ([]string, error) 
 		}
 	}
 	return missing, errors.Join(errs...)
+}
+
+func (u *Upgrade) downloadNewer(dir string, codename string, packages []string, notFound error) ([]string, error) {
+	var newer []string
+	for _, pkg := range packages {
+		name, recorded, _ := strings.Cut(pkg, "=")
+		candidate, err := u.candidateVersion(name)
+		if err != nil {
+			return packages, err
+		}
+		if candidate == recorded {
+			return packages, notFound
+		}
+		u.logger.Printf("%s not in %s, reinstalling its newer version %s", pkg, codename, candidate)
+		newer = append(newer, name+"="+candidate)
+	}
+	return u.downloadEach(dir, newer)
 }
 
 func (u *Upgrade) refreshKeyring() error {
