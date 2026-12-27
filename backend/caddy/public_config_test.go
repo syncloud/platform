@@ -77,6 +77,21 @@ func TestPublicConfig_AuthGatewayLeavesForwardAuthHeadersAlone(t *testing.T) {
 	assert.NotContains(t, block(gateway, "handle /api/authz/* {"), "header_up")
 }
 
+func TestPublicConfig_DefaultAppServesWww(t *testing.T) {
+	caddy, _, outputDir := newTestCaddy(t, "example.com", nil)
+	caddy.userConfig.(*UserConfigMock).defaultApp = "wordpress"
+	assert.NoError(t, caddy.InitConfig())
+	content, err := os.ReadFile(path.Join(outputDir, "Caddyfile"))
+	assert.NoError(t, err)
+	assert.Contains(t, block(string(content), "map {host} {app} {"), "\n\t\twww.example.com \"wordpress\"\n\t\t~^(?:.*\\.)?([^.]+)\\.example\\.com$ \"${1}\"\n")
+}
+
+func TestPublicConfig_NoDefaultAppLeavesWwwUnmapped(t *testing.T) {
+	config := generatePublicConfig(t)
+	assert.NotContains(t, config, "www.")
+	assert.NotContains(t, config, "default_app")
+}
+
 func generatePublicConfig(t *testing.T) string {
 	t.Helper()
 	caddy, _, outputDir := newTestCaddy(t, "example.com", nil)

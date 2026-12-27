@@ -45,7 +45,7 @@ func InitPublicApi(userConfig string, systemConfig string, backupDir string, var
 		id *identification.Parser, activate *rest.Activate, userConfig *config.UserConfig, redirectConfig *config.Redirect, cert *rest.Certificate,
 		externalAddress *access.ExternalAddress, snapd *snap.Server, disks *storage.Disks, diskSpace *storage.DiskSpace, journalCtl *systemd.Journal,
 		power *system.Power, uptime *system.Uptime, iface *network.TcpInterfaces, sender *support.Sender,
-		proxy *rest.Proxy, customProxy *rest.CustomProxy, middleware *rest.Middleware, userManager *auth.UserManager, groupManager *auth.GroupManager, cookies *session.Cookies,
+		proxy *rest.Proxy, customProxy *rest.CustomProxy, defaultApp *rest.DefaultApp, middleware *rest.Middleware, userManager *auth.UserManager, groupManager *auth.GroupManager, cookies *session.Cookies,
 		changesClient *snap.ChangesClient,
 		oidcService *auth.OIDCService, authelia *auth.Authelia, totp *auth.TOTP, passkeys *auth.Passkeys,
 		tz *timezone.Applier,
@@ -59,7 +59,7 @@ func InitPublicApi(userConfig string, systemConfig string, backupDir string, var
 	) *rest.Backend {
 		return rest.NewBackend(master, backupService, eventTrigger, worker, redirectService,
 			snapdUpgrader, storageService, id, activate, userConfig, redirectConfig, cert, externalAddress,
-			snapd, disks, diskSpace, journalCtl, power, uptime, iface, sender, proxy, customProxy,
+			snapd, disks, diskSpace, journalCtl, power, uptime, iface, sender, proxy, customProxy, defaultApp,
 			userManager, groupManager, middleware, cookies, net, address, changesClient,
 			oidcService, authelia, totp, passkeys, tz, healthService, storageHealth, storageChecks, storageAlerts, osUpgrader, updateGuard, systemUpgrade, logger)
 	})

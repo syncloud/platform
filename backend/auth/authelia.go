@@ -69,6 +69,7 @@ type UserConfig interface {
 	Url(app string) string
 	IsActivated() bool
 	IsTwoFactorEnabled() bool
+	GetDefaultApp() string
 }
 
 type OIDC interface {
@@ -180,11 +181,19 @@ func (w *Authelia) InitConfig() error {
 	if err != nil {
 		return err
 	}
+	defaultApp := w.userConfig.GetDefaultApp()
 	for i := range clients {
-		appUrl := w.userConfig.Url(clients[i].ID)
-		for j, redirectURI := range clients[i].RedirectURIs {
-			clients[i].RedirectURIs[j] = appUrl + redirectURI
+		urls := []string{w.userConfig.Url(clients[i].ID)}
+		if clients[i].ID == defaultApp {
+			urls = append(urls, w.userConfig.Url("www"))
 		}
+		var redirectURIs []string
+		for _, url := range urls {
+			for _, redirectURI := range clients[i].RedirectURIs {
+				redirectURIs = append(redirectURIs, url+redirectURI)
+			}
+		}
+		clients[i].RedirectURIs = redirectURIs
 	}
 	variables := Variables{
 		Domain:           w.userConfig.GetDeviceDomain(),
@@ -249,6 +258,19 @@ func (w *Authelia) InitConfig() error {
 	}
 
 	return nil
+}
+
+func (w *Authelia) IsOIDCClient(id string) (bool, error) {
+	clients, err := w.oidc.Clients()
+	if err != nil {
+		return false, err
+	}
+	for _, client := range clients {
+		if client.ID == id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (w *Authelia) WaitForReady() error {

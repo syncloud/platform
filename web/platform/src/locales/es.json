@@ -59,7 +59,8 @@
     "system": "Sistema",
     "locale": "Regional",
     "health": "Salud",
-    "email": "Correo"
+    "email": "Correo",
+    "defaultApp": "App predeterminada"
   },
   "activation": {
     "title": "Activación",
@@ -463,6 +464,11 @@
     "relay": "Relé de correo de Syncloud",
     "relayDescription": "Enviar el correo saliente a través de Syncloud para que los grandes proveedores lo acepten. Se aplican límites mensuales de envío según su plan.",
     "save": "Guardar"
+  },
+  "defaultApp": {
+    "title": "App predeterminada",
+    "description": "Elige la app que se abre en esta dirección:",
+    "none": "Ninguna"
   },
   "space": {
     "lowSystem": "Poco espacio: solo quedan {free} en la memoria interna. Las aplicaciones pueden fallar al instalarse o iniciarse.",

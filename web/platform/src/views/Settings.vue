@@ -63,6 +63,10 @@
           <i class="material-icons sc-tile-icon">swap_horiz</i>
           <div class="sc-tile-name">{{ $t('settings.customProxy') }}</div>
         </router-link>
+        <router-link v-if="isAdmin" to="/defaultapp" id="defaultapp" data-testid="nav-defaultapp" class="sc-tile">
+          <i class="material-icons sc-tile-icon">home</i>
+          <div class="sc-tile-name">{{ $t('settings.defaultApp') }}</div>
+        </router-link>
         <router-link v-if="isAdmin" to="/system" id="system" class="sc-tile">
           <i class="material-icons sc-tile-icon">settings_power</i>
           <div class="sc-tile-name">{{ $t('settings.system') }}</div>

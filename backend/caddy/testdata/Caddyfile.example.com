@@ -111,6 +111,7 @@ https:// {
 	import cert
 	header Strict-Transport-Security "max-age=31536000; includeSubdomains"
 	map {host} {app} {
+		
 		~^(?:.*\.)?([^.]+)\.example\.com$ "${1}"
 		default -
 	}

@@ -62,6 +62,7 @@ type Backend struct {
 	support         *support.Sender
 	proxy           *Proxy
 	customProxy     *CustomProxy
+	defaultApp      *DefaultApp
 	userManager     *auth.UserManager
 	groupManager    *auth.GroupManager
 	mw              *Middleware
@@ -90,7 +91,7 @@ func NewBackend(
 	redirectConfig *config.Redirect,
 	certificate *Certificate, externalAddress *access.ExternalAddress, snapd *snap.Server,
 	disks *storage.Disks, diskSpace *storage.DiskSpace, journalCtl *systemd.Journal, power *system.Power, uptime *system.Uptime,
-	iface *network.TcpInterfaces, support *support.Sender, proxy *Proxy, customProxy *CustomProxy,
+	iface *network.TcpInterfaces, support *support.Sender, proxy *Proxy, customProxy *CustomProxy, defaultApp *DefaultApp,
 	userManager *auth.UserManager, groupManager *auth.GroupManager, middleware *Middleware, cookies *session.Cookies, network string, address string,
 	changesClient *snap.ChangesClient,
 	oidcService *auth.OIDCService, authelia *auth.Authelia, totp *auth.TOTP, passkeys *auth.Passkeys,
@@ -128,6 +129,7 @@ func NewBackend(
 		support:         support,
 		proxy:           proxy,
 		customProxy:     customProxy,
+		defaultApp:      defaultApp,
 		userManager:     userManager,
 		groupManager:    groupManager,
 		mw:              middleware,
@@ -243,6 +245,8 @@ func (b *Backend) Start() error {
 	r.HandleFunc("/rest/access", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.SetAccess))).Methods("POST")
 	r.HandleFunc("/rest/mail_relay", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.GetMailRelay))).Methods("GET")
 	r.HandleFunc("/rest/mail_relay", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.SetMailRelay))).Methods("POST")
+	r.HandleFunc("/rest/default_app", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.defaultApp.Get))).Methods("GET")
+	r.HandleFunc("/rest/default_app", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.defaultApp.Set))).Methods("POST")
 	r.HandleFunc("/rest/apps/available", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.AppsAvailable))).Methods("GET")
 	r.HandleFunc("/rest/apps/installed", b.mw.FailIfNotActivated(b.mw.SecuredHandle(b.AppsInstalled))).Methods("GET")
 	r.HandleFunc("/rest/app/install", b.mw.FailIfNotActivated(b.mw.AdminSecuredHandle(b.AppInstall))).Methods("POST")

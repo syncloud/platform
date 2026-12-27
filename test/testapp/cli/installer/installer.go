@@ -18,7 +18,6 @@ const (
 type Variables struct {
 	AuthUrl         string
 	AuthLocalSocket string
-	AppUrl          string
 	ClientSecret    string
 }
 
@@ -62,11 +61,6 @@ func UpdateConfigs() error {
 		return err
 	}
 
-	appUrl, err := client.GetAppUrl(App)
-	if err != nil {
-		return err
-	}
-
 	clientSecret, err := client.RegisterOIDCClient(App, []string{"/oidc/callback"}, false, "client_secret_basic")
 	if err != nil {
 		return err
@@ -78,7 +72,6 @@ func UpdateConfigs() error {
 		Variables{
 			AuthUrl:         authUrl,
 			AuthLocalSocket: client.GetAuthLocalSocket(),
-			AppUrl:          appUrl,
 			ClientSecret:    clientSecret,
 		},
 	)

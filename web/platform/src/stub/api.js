@@ -386,6 +386,17 @@ export function mock () {
         state.mailRelayEnabled = attrs.enabled
         return new Response(200, {}, { success: true, data: 'OK' })
       })
+      this.get('/rest/default_app', function (_schema, _request) {
+        return new Response(200, {}, { success: true, data: { app: state.defaultApp || '', url: 'https://www.example.' + domain } })
+      })
+      this.post('/rest/default_app', function (_schema, request) {
+        const attrs = JSON.parse(request.requestBody)
+        if (attrs.app !== '' && !installedApps.has(attrs.app)) {
+          return new Response(400, {}, { success: false, message: attrs.app + ' is not installed' })
+        }
+        state.defaultApp = attrs.app
+        return new Response(200, {}, { success: true, data: { app: state.defaultApp, url: 'https://www.example.' + domain } })
+      })
       this.get('/rest/user', function (_schema, _request) {
         if (!state.activated) {
           return new Response(501, {}, { message: 'Not activated' })

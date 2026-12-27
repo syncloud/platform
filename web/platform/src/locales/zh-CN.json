@@ -59,7 +59,8 @@
     "system": "系统",
     "locale": "区域设置",
     "health": "健康",
-    "email": "邮件"
+    "email": "邮件",
+    "defaultApp": "默认应用"
   },
   "activation": {
     "title": "激活",
@@ -463,6 +464,11 @@
     "relay": "Syncloud 邮件中继",
     "relayDescription": "通过 Syncloud 发送外发邮件，以便主流服务商接受。将根据您的套餐适用每月发送上限。",
     "save": "保存"
+  },
+  "defaultApp": {
+    "title": "默认应用",
+    "description": "选择在此地址打开的应用：",
+    "none": "无"
   },
   "space": {
     "lowSystem": "磁盘空间不足：内部存储仅剩 {free}。应用可能无法安装或启动。",
