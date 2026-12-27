@@ -815,11 +815,13 @@ def test_storage_array_health_and_checks(loop_device, device, domain, artifact_d
     assert not disk['has_errors'], disk
     assert disk['raid'] != '' and disk['raid_metadata'] != '', disk
 
+    response = session.post(url(domain, 'errors/reset'), verify=False)
+    assert response.status_code == 200, response.text
     health = storage_health(session, domain, artifact_dir, 'before')
     loop_health = next(d for d in health['disks'] if d['device'] == loop_device)
     assert not loop_health['smart']['available'], loop_health
     assert loop_health['link'] == {'count': 0}, loop_health
-    io_before = loop_health['io']['count']
+    assert loop_health['io'] == {'count': 0}, loop_health
     assert health['scrub']['state'] == 'never', health
 
     device.run_ssh('dd if=/dev/urandom of=/opt/disk/external/scrub.data bs=1M count=20 conv=fsync')
@@ -832,7 +834,7 @@ def test_storage_array_health_and_checks(loop_device, device, domain, artifact_d
     assert 'errors' not in health['scrub'], health
     assert health['scrub']['uncorrectable'] == 0, health
     loop_health = next(d for d in health['disks'] if d['device'] == loop_device)
-    assert loop_health['io']['count'] == io_before, loop_health
+    assert loop_health['io'] == {'count': 0}, loop_health
     device.run_ssh('rm /opt/disk/external/scrub.data')
 
     response = session.post(url(domain, 'errors/reset'), verify=False)
