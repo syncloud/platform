@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +21,10 @@ var aptUnits = []string{"apt-daily.timer", "apt-daily-upgrade.timer", "apt-daily
 const statusFormat = "-f=${db:Status-Abbrev} ${Package}\n"
 
 const versionFormat = "-f=${Version}\n"
+
+const presentFormat = "-f=${db:Status-Abbrev} ${Package} ${Provides}\n"
+
+const presentStates = "iUFWt"
 
 var brokenStates = map[byte]string{
 	'H': "half-installed",
@@ -313,6 +318,10 @@ func (u *Upgrade) reinstall(from string, next Suite, names []string) error {
 	if err != nil {
 		return err
 	}
+	err = u.unpackMissingDependencies(dir, debs)
+	if err != nil {
+		return err
+	}
 	err = u.runIn(dir, "dpkg", append([]string{"--unpack"}, debs...)...)
 	if err != nil {
 		return err
@@ -322,6 +331,87 @@ func (u *Upgrade) reinstall(from string, next Suite, names []string) error {
 		return err
 	}
 	return os.RemoveAll(dir)
+}
+
+func (u *Upgrade) unpackMissingDependencies(dir string, debs []string) error {
+	present, err := u.presentPackages()
+	if err != nil {
+		return err
+	}
+	var missing []string
+	for _, deb := range debs {
+		depends, err := u.output("dpkg-deb", "-f", filepath.Join(dir, deb), "Depends")
+		if err != nil {
+			return err
+		}
+		for _, name := range missingDependencies(string(depends), present) {
+			if !slices.Contains(missing, name) {
+				missing = append(missing, name)
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	u.logger.Printf("unpacking missing dependencies %s", strings.Join(missing, " "))
+	dependencies, err := u.emptyDir("dependencies")
+	if err != nil {
+		return err
+	}
+	failed, err := u.downloadEach(dependencies, missing)
+	if len(failed) > 0 {
+		return err
+	}
+	dependencyDebs, err := debsIn(dependencies)
+	if err != nil {
+		return err
+	}
+	err = u.runIn(dependencies, "dpkg", append([]string{"--unpack"}, dependencyDebs...)...)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(dependencies)
+}
+
+func (u *Upgrade) presentPackages() (map[string]bool, error) {
+	output, err := u.output("dpkg-query", "-W", presentFormat)
+	if err != nil {
+		return nil, err
+	}
+	present := map[string]bool{}
+	for _, line := range strings.Split(string(output), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || len(fields[0]) < 2 || !strings.ContainsRune(presentStates, rune(fields[0][1])) {
+			continue
+		}
+		present[fields[1]] = true
+		for _, provided := range strings.Split(strings.Join(fields[2:], " "), ",") {
+			name, _, _ := strings.Cut(strings.TrimSpace(provided), " ")
+			if name != "" {
+				present[name] = true
+			}
+		}
+	}
+	return present, nil
+}
+
+func missingDependencies(depends string, present map[string]bool) []string {
+	var missing []string
+	for _, clause := range strings.Split(depends, ",") {
+		var alternatives []string
+		for _, alternative := range strings.Split(clause, "|") {
+			name, _, _ := strings.Cut(strings.TrimSpace(alternative), " ")
+			name, _, _ = strings.Cut(name, ":")
+			if name != "" {
+				alternatives = append(alternatives, name)
+			}
+		}
+		if len(alternatives) == 0 || slices.ContainsFunc(alternatives, func(name string) bool { return present[name] }) {
+			continue
+		}
+		missing = append(missing, alternatives[0])
+	}
+	return missing
 }
 
 func (u *Upgrade) recordedVersion(name string) (string, error) {
