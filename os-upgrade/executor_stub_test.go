@@ -29,6 +29,7 @@ type ExecutorStub struct {
 	candidates   map[string]string
 	releaseOf    map[string]string
 	unpublished  []string
+	depends      map[string]string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
@@ -87,6 +88,10 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 	e.calls = append(e.calls, strings.Join(append([]string{name}, arg...), " "))
 	if name == "dpkg-query" && arg[1] == versionFormat {
 		return []byte(e.version(arg[2]) + "\n"), nil
+	}
+	if name == "dpkg-deb" {
+		pkg, _, _ := strings.Cut(filepath.Base(arg[1]), "_")
+		return []byte(e.depends[pkg] + "\n"), nil
 	}
 	if name == "apt-cache" && arg[0] == "show" {
 		pkg := arg[len(arg)-1]

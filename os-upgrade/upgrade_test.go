@@ -309,6 +309,65 @@ func TestRun_ReinstallsTheNextReleasesNewerVersionWhenNoReleaseHasTheRecordedOne
 	}
 }
 
+func TestRun_UnpacksMissingDependenciesBeforeTheReinstall(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iFR openssh-server"}
+	executor.installed = []string{"adduser", "cdebconf", "libc6"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
+	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1"}
+	executor.depends = map[string]string{"openssh-server": "adduser (>= 3.9), debconf (>= 0.5) | cdebconf, runit-helper (>= 2.10.0~), libc6:any (>= 2.26)"}
+	must(t, upgrade.Run())
+	download := index(executor.ran, " download runit-helper")
+	dependency := index(executor.ran, "dpkg --unpack runit-helper_1.0_all.deb")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	if download < 0 || dependency < download || unpack < dependency {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	if has(executor.ran, " download adduser") || has(executor.ran, " download debconf") || has(executor.ran, " download libc6") {
+		t.Fatalf("downloaded a dependency that is present: %v", executor.ran)
+	}
+	if !strings.Contains(executor.downloadFrom, " bullseye ") {
+		t.Fatalf("dependency downloaded from %q", executor.downloadFrom)
+	}
+}
+
+func TestRun_ProvidedDependencyIsPresent(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iUR libfoo1"}
+	executor.installed = []string{"mawk awk, mawk-awk (= 1.3)"}
+	executor.depends = map[string]string{"libfoo1": "awk"}
+	must(t, upgrade.Run())
+	if has(executor.ran, " download awk") || has(executor.ran, "dpkg --unpack awk") {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	if index(executor.ran, "dpkg --unpack libfoo1_1.0_all.deb") < 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_ReinstallFailsWhenAMissingDependencyCannotBeDownloaded(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iUR libfoo1"}
+	executor.depends = map[string]string{"libfoo1": "libbar2"}
+	executor.failOn = " download libbar2"
+	err := upgrade.Run()
+	if err == nil || !strings.HasPrefix(err.Error(), "reinstall failed: apt-get download libbar2: exit status 1;") {
+		t.Fatalf("error %v", err)
+	}
+	if has(executor.calls, "dpkg --unpack") {
+		t.Fatalf("unpacked without its dependency: %v", executor.calls)
+	}
+}
+
+func TestMissingDependencies(t *testing.T) {
+	present := map[string]bool{"libc6": true, "cdebconf": true}
+	missing := missingDependencies("libc6 (>= 2.26), debconf (>= 0.5) | cdebconf, runit-helper (>= 2.10.0~), libssl1.1:any (>= 1.1.1) | libssl3, \n", present)
+	if strings.Join(missing, " ") != "runit-helper libssl1.1" {
+		t.Fatalf("missing %v", missing)
+	}
+}
+
 func TestRun_ReinstallsFromTheCurrentReleaseWhenItHasTheRecordedVersion(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "buster")
 	executor.states = []string{"iUR openssh-server"}

@@ -99,15 +99,17 @@ def test_ssh_upgrade_cut_off_mid_hop(device):
     device.run_ssh('{0} install --only-upgrade debian-archive-keyring'.format(buster), throw=True)
     bullseye = cut_off_apt(device, 'bullseye', CUT_OFF_BULLSEYE_SOURCES)
     dependencies = '{0}/ssh-dependencies'.format(TMP_DIR)
-    device.run_ssh("{0} -s install --only-upgrade --no-remove openssh-server openssh-client openssh-sftp-server | grep '^Inst ' | grep -v '^Inst openssh-' | cut -d' ' -f2 > {1}".format(bullseye, dependencies), throw=True)
+    device.run_ssh("{0} -s install --only-upgrade --no-remove openssh-server openssh-client openssh-sftp-server | grep '^Inst ' | grep -v '^Inst openssh-' | grep -v '^Inst runit-helper ' | cut -d' ' -f2 > {1}".format(bullseye, dependencies), throw=True)
     listed = device.run_ssh('cat {0}'.format(dependencies), throw=True)
     assert 'libcrypt1' in listed.split(), listed
+    assert 'runit-helper' not in listed.split(), listed
     device.run_ssh('xargs env {0} install --no-remove debian-archive-keyring < {1}'.format(bullseye, dependencies), throw=True)
     device.run_ssh('cd {0} && {1} download openssh-server={2}'.format(TMP_DIR, bullseye, CUT_OFF_SSH_SERVER), throw=True)
     device.run_ssh('dpkg --unpack {0}/openssh-server_*.deb && rm {0}/openssh-server_*.deb && systemctl restart ssh'.format(TMP_DIR), throw=True)
-    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok unpacked\\$/Status: install reinstreq unpacked/' /var/lib/dpkg/status", throw=True)
+    device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok unpacked\\$/Status: install reinstreq half-configured/' /var/lib/dpkg/status", throw=True)
     device.run_ssh('wc -l < /var/log/dpkg.log > {0}'.format(DPKG_LOG_LINES), throw=True)
-    assert ssh_server_state(device) == 'iUR'
+    assert ssh_server_state(device) == 'iFR'
+    assert device.run_ssh('test -e /lib/runit-helper/runit-helper && echo present || echo absent', throw=True).strip() == 'absent'
     assert package_version(device, 'openssh-server') == CUT_OFF_SSH_SERVER
     assert package_version(device, 'openssh-client').startswith(BUSTER_SSH)
     assert package_version(device, 'debian-archive-keyring') == BULLSEYE_KEYRING
@@ -144,6 +146,7 @@ def test_ssh_server_reinstalled_first(device):
     assert 'openssh-server={0} not in buster, trying bullseye'.format(CUT_OFF_SSH_SERVER) in log, log[-3000:]
     assert 'debian-archive-keyring {0} is already the newest version'.format(BULLSEYE_KEYRING) in log, log[-3000:]
     assert 'openssh-server={0} not in bullseye, reinstalling its newer version {1}'.format(CUT_OFF_SSH_SERVER, BULLSEYE_SSH_SERVER) in log, log[-3000:]
+    assert 'unpacking missing dependencies runit-helper' in log, log[-3000:]
     assert ssh_server_state(device) == 'ii'
 
 
