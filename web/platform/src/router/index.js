@@ -25,6 +25,7 @@ const routes = [
   { path: '/twofactor', name: 'TwoFactor', component: () => import('../views/TwoFactor.vue'), meta: { admin: true } },
   { path: '/logs', name: 'Logs', component: () => import('../views/Logs.vue'), meta: { admin: true } },
   { path: '/customproxy', name: 'CustomProxy', component: () => import('../views/CustomProxy.vue'), meta: { admin: true } },
+  { path: '/defaultapp', name: 'DefaultApp', component: () => import('../views/DefaultApp.vue'), meta: { admin: true } },
   { path: '/users', name: 'Users', component: () => import('../views/UsersList.vue'), meta: { admin: true } },
   { path: '/useredit', name: 'UserEdit', component: () => import('../views/UserEdit.vue'), meta: { admin: true } },
   { path: '/system', name: 'System', component: () => import('../views/System.vue'), meta: { admin: true } },

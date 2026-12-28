@@ -58,6 +58,7 @@ def test_start(module_setup, device, app, domain, device_host, full_domain):
     add_host_alias("app", device_host, domain)
     add_host_alias("testapp", device_host, full_domain)
     add_host_alias("streamapp", device_host, full_domain)
+    add_host_alias("www", device_host, full_domain)
     device.run_ssh("echo '127.0.0.1 auth.{0}' >> /etc/hosts".format(full_domain))
     device.run_ssh('mkdir {0}'.format(TMP_DIR), throw=False)
     device.run_ssh('date', retries=100, throw=True)
@@ -558,6 +559,54 @@ def wait_for_testapp_issuer(full_domain, issuer):
 
 def test_testapp_oidc_discovery_over_socket(full_domain):
     wait_for_testapp_issuer(full_domain, 'https://auth.{0}'.format(full_domain))
+
+
+def set_default_app(device, device_host, app):
+    return device.login_v2().post('https://{0}/rest/default_app'.format(device_host), json={'app': app}, verify=False)
+
+
+def test_www_without_default_app(full_domain):
+    response = requests.get('https://www.{0}/'.format(full_domain), verify=False, allow_redirects=False)
+    assert response.status_code == 502, response.text
+
+
+def test_default_app_must_be_installed(device, device_host):
+    response = set_default_app(device, device_host, 'notinstalled')
+    assert response.status_code == 400, response.text
+    assert 'notinstalled is not installed' in response.text, response.text
+
+
+def test_default_app_set(device, device_host):
+    response = set_default_app(device, device_host, 'testapp')
+    assert response.status_code == 200, response.text
+    response = device.login_v2().get('https://{0}/rest/default_app'.format(device_host), verify=False)
+    assert json.loads(response.text)['data']['app'] == 'testapp', response.text
+
+
+def test_default_app_serves_www(full_domain):
+    response = requests.get('https://www.{0}/'.format(full_domain), verify=False, allow_redirects=False)
+    assert response.status_code == 302, response.text
+    assert 'auth.{0}'.format(full_domain) in response.headers.get('Location', ''), response.headers.get('Location', '')
+
+
+def test_default_app_oidc_login_on_www(full_domain, device_user, device_password):
+    session = requests.session()
+    response = session.post(
+        'https://auth.{0}/api/firstfactor'.format(full_domain),
+        json={'username': device_user, 'password': device_password},
+        verify=False)
+    assert response.status_code == 200, response.text
+    response = session.get('https://www.{0}/oidc/login'.format(full_domain), verify=False)
+    assert response.status_code == 200, "{0}: {1}".format(response.status_code, response.text)
+    assert response.url.startswith('https://www.{0}/oidc/callback?'.format(full_domain)), response.url
+    assert response.text.startswith('OK {0} email='.format(device_user)), response.text
+
+
+def test_default_app_unset(device, device_host, full_domain):
+    response = set_default_app(device, device_host, '')
+    assert response.status_code == 200, response.text
+    response = requests.get('https://www.{0}/'.format(full_domain), verify=False, allow_redirects=False)
+    assert response.status_code == 502, response.text
 
 
 def test_get_access(device, domain):

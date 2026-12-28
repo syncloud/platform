@@ -2,6 +2,7 @@ package caddy
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path"
 	"strings"
@@ -38,10 +39,19 @@ func (c *Caddy) InitConfig() error {
 		return err
 	}
 	tmpl := string(templateFile)
+	tmpl = strings.ReplaceAll(tmpl, "{{ default_app }}", c.defaultAppMapping(domain))
 	tmpl = strings.ReplaceAll(tmpl, "{{ domain_regex }}", strings.ReplaceAll(domain, ".", "\\."))
 	tmpl = strings.ReplaceAll(tmpl, "{{ domain }}", domain)
 	tmpl = strings.ReplaceAll(tmpl, "{{ auth_host }}", strings.TrimPrefix(c.userConfig.Url("auth"), "https://"))
 	return os.WriteFile(path.Join(c.systemConfig.DataDir(), "Caddyfile"), []byte(tmpl), 0644)
+}
+
+func (c *Caddy) defaultAppMapping(domain string) string {
+	app := c.userConfig.GetDefaultApp()
+	if app == "" {
+		return ""
+	}
+	return fmt.Sprintf("www.%s \"%s\"", domain, app)
 }
 
 func (c *Caddy) InitCustomProxyConfig() error {

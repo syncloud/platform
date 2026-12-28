@@ -17,7 +17,7 @@ function mountSettings (admin) {
   })
 }
 
-const tiles = ['users', 'access', 'internalmemory', 'storage', 'updates', 'backup', 'certificate', 'health', 'customproxy', 'system', 'activation', 'network', 'support', 'logs', 'locale', 'twofactor']
+const tiles = ['users', 'access', 'internalmemory', 'storage', 'updates', 'backup', 'certificate', 'health', 'customproxy', 'defaultapp', 'system', 'activation', 'network', 'support', 'logs', 'locale', 'twofactor']
 
 test('non-admin sees no settings tiles', () => {
   const wrapper = mountSettings(false)

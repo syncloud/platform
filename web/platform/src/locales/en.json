@@ -66,7 +66,8 @@
     "system": "System",
     "locale": "Locale",
     "health": "Health",
-    "email": "Email"
+    "email": "Email",
+    "defaultApp": "Default app"
   },
   "health": {
     "title": "Health",
@@ -463,6 +464,11 @@
     "relay": "Syncloud mail relay",
     "relayDescription": "Send outgoing email through Syncloud so major providers accept it. Monthly sending limits apply and depend on your plan.",
     "save": "Save"
+  },
+  "defaultApp": {
+    "title": "Default app",
+    "description": "Choose the app that opens at this address:",
+    "none": "None"
   },
   "space": {
     "lowSystem": "Low disk space: only {free} left in internal memory. Apps may fail to install or start.",

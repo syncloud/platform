@@ -59,7 +59,8 @@
     "system": "System",
     "locale": "Regional",
     "health": "Gesundheit",
-    "email": "E-Mail"
+    "email": "E-Mail",
+    "defaultApp": "Standard-App"
   },
   "activation": {
     "title": "Aktivierung",
@@ -463,6 +464,11 @@
     "relay": "Syncloud-Mail-Relay",
     "relayDescription": "Ausgehende E-Mails über Syncloud senden, damit große Anbieter sie akzeptieren. Es gelten monatliche Sendelimits je nach Tarif.",
     "save": "Speichern"
+  },
+  "defaultApp": {
+    "title": "Standard-App",
+    "description": "Wählen Sie die App, die unter dieser Adresse geöffnet wird:",
+    "none": "Keine"
   },
   "space": {
     "lowSystem": "Wenig Speicherplatz: im internen Speicher sind nur noch {free} frei. Apps lassen sich möglicherweise nicht installieren oder starten.",

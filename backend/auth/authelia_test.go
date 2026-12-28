@@ -12,8 +12,13 @@ import (
 )
 
 type UserConfigStub struct {
-	domain    string
-	activated bool
+	domain     string
+	activated  bool
+	defaultApp string
+}
+
+func (u *UserConfigStub) GetDefaultApp() string {
+	return u.defaultApp
 }
 
 func (u *UserConfigStub) IsTwoFactorEnabled() bool {
@@ -169,4 +174,39 @@ func TestAutheliaClients(t *testing.T) {
 	assert.Len(t, gen.IdentityProviders.OIDC.Clients[2].RedirectUris, 2)
 	assert.Equal(t, "https://app2.example.com/callback2", gen.IdentityProviders.OIDC.Clients[2].RedirectUris[0])
 	assert.Equal(t, "https://app2.example.com/mobile2", gen.IdentityProviders.OIDC.Clients[2].RedirectUris[1])
+}
+
+func TestAutheliaClients_DefaultAppAlsoRedirectsToWww(t *testing.T) {
+	userConfig := &UserConfigStub{domain: "example.com", defaultApp: "app2"}
+	oidc := &OIDCStub{clients: []config.OIDCClient{
+		{ID: "app1", Secret: "app1secret", RedirectURIs: []string{"/callback1"}},
+		{ID: "app2", Secret: "app2secret", RedirectURIs: []string{"/callback2", "/mobile2"}},
+	}}
+	outDir := t.TempDir()
+	a := NewAuthelia("../../config/authelia", outDir, t.TempDir(), "/tmp/authelia.socket", userConfig, oidc, &SystemdStub{}, &PasswordGeneratorStub{}, &ExecutorStub{}, &AutheliaHealthStub{}, log.Default())
+	assert.NoError(t, a.InitConfig())
+
+	body, err := os.ReadFile(path.Join(outDir, "config.yml"))
+	assert.NoError(t, err)
+	gen := Config{}
+	assert.NoError(t, yaml.Unmarshal(body, &gen))
+
+	assert.Equal(t, []string{"https://app1.example.com/callback1"}, gen.IdentityProviders.OIDC.Clients[1].RedirectUris)
+	assert.Equal(t, []string{
+		"https://app2.example.com/callback2",
+		"https://app2.example.com/mobile2",
+		"https://www.example.com/callback2",
+		"https://www.example.com/mobile2",
+	}, gen.IdentityProviders.OIDC.Clients[2].RedirectUris)
+}
+
+func TestAutheliaIsOIDCClient(t *testing.T) {
+	oidc := &OIDCStub{clients: []config.OIDCClient{{ID: "app1", RedirectURIs: []string{"/callback1"}}}}
+	a := NewAuthelia("../../config/authelia", t.TempDir(), t.TempDir(), "/tmp/authelia.socket", &UserConfigStub{domain: "example.com"}, oidc, &SystemdStub{}, &PasswordGeneratorStub{}, &ExecutorStub{}, &AutheliaHealthStub{}, log.Default())
+	client, err := a.IsOIDCClient("app1")
+	assert.NoError(t, err)
+	assert.True(t, client)
+	client, err = a.IsOIDCClient("app2")
+	assert.NoError(t, err)
+	assert.False(t, client)
 }

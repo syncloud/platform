@@ -59,7 +59,8 @@
     "system": "Système",
     "locale": "Régional",
     "health": "Santé",
-    "email": "E-mail"
+    "email": "E-mail",
+    "defaultApp": "Application par défaut"
   },
   "activation": {
     "title": "Activation",
@@ -463,6 +464,11 @@
     "relay": "Relais de messagerie Syncloud",
     "relayDescription": "Envoyer le courrier sortant via Syncloud afin que les grands fournisseurs l'acceptent. Des limites d'envoi mensuelles s'appliquent selon votre forfait.",
     "save": "Enregistrer"
+  },
+  "defaultApp": {
+    "title": "Application par défaut",
+    "description": "Choisissez l'application qui s'ouvre à cette adresse :",
+    "none": "Aucune"
   },
   "space": {
     "lowSystem": "Espace disque faible : il ne reste que {free} dans la mémoire interne. Les applications peuvent ne pas s'installer ou ne pas démarrer.",

@@ -22,7 +22,7 @@ local redirect_test = {
   arm64: 'sha256:751eb6dcbf5d886b75d2b11e5aa481b15eb36a8d8a18e9d2190ff4e5bdedd085',
   arm: 'sha256:e370a785693676fa11078b5409b06457d6b97e86b71841a8305268f7ee6c6a83',
 };
-local visual_diff_skip_build = '3294';
+local visual_diff_skip_build = '3396';
 local ca_check_hosts = ['api.syncloud.it', 'api.store.syncloud.org', 'acme-v02.api.letsencrypt.org', 'apps.syncloud.org'];
 
 local shared = [{

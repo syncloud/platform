@@ -251,6 +251,18 @@ func (c *UserConfig) SetStorageCheckTime(check string, time time.Time) {
 	c.db.Upsert(fmt.Sprintf("platform.storage_check.%s", check), strconv.FormatInt(time.Unix(), 10))
 }
 
+func (c *UserConfig) GetDefaultApp() string {
+	app := c.db.GetOrNilString("platform.default_app")
+	if app == nil {
+		return ""
+	}
+	return *app
+}
+
+func (c *UserConfig) SetDefaultApp(app string) {
+	c.db.Upsert("platform.default_app", app)
+}
+
 func (c *UserConfig) SetCustomDomain(domain string) {
 	c.db.Upsert("platform.custom_domain", domain)
 }

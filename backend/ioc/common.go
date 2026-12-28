@@ -738,6 +738,13 @@ func Init(userConfig string, systemConfig string, backupDir string, varDir strin
 	if err != nil {
 		return nil, err
 	}
+	err = c.Singleton(func(userConfig *config.UserConfig, snapServer *snap.Server, caddyService *caddy.Caddy, authelia *auth.Authelia) *rest.DefaultApp {
+		return rest.NewDefaultApp(userConfig, snapServer, caddyService, authelia)
+	})
+
+	if err != nil {
+		return nil, err
+	}
 	err = c.Singleton(func(cookies *session.Cookies, userManager *auth.UserManager, userConfig *config.UserConfig) *rest.Middleware {
 		return rest.NewMiddleware(cookies, userManager, userConfig, logger)
 	})

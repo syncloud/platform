@@ -66,7 +66,6 @@ func main() {
 
 	mux.HandleFunc("/oidc/login", func(w http.ResponseWriter, r *http.Request) {
 		authUrl := readConfig("auth_url")
-		appUrl := readConfig("app_url")
 
 		state, _ := randomString(32)
 		verifier, _ := randomString(64)
@@ -74,7 +73,7 @@ func main() {
 		savedVerifier = verifier
 
 		challenge := generateCodeChallenge(verifier)
-		redirectURI := appUrl + "/oidc/callback"
+		redirectURI := "https://" + r.Host + "/oidc/callback"
 		authEndpoint := authUrl + "/api/oidc/authorization"
 
 		params := url.Values{
@@ -120,7 +119,6 @@ func main() {
 
 	mux.HandleFunc("/oidc/callback", func(w http.ResponseWriter, r *http.Request) {
 		authUrl := readConfig("auth_url")
-		appUrl := readConfig("app_url")
 		clientSecret := readConfig("client_secret")
 
 		if errMsg := r.URL.Query().Get("error"); errMsg != "" {
@@ -135,7 +133,7 @@ func main() {
 			return
 		}
 
-		redirectURI := appUrl + "/oidc/callback"
+		redirectURI := "https://" + r.Host + "/oidc/callback"
 		data := url.Values{
 			"grant_type":    {"authorization_code"},
 			"code":          {code},
