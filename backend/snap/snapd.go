@@ -41,6 +41,7 @@ type Snapd struct {
 	version      InstalledVersionProvider
 	httpClient   *http.Client
 	sleep        func(time.Duration)
+	afterFunc    func(time.Duration, func()) StallTimer
 	stallTimeout time.Duration
 	logger       *zap.Logger
 }
@@ -50,6 +51,7 @@ func NewSnapd(version InstalledVersionProvider, httpClient *http.Client, logger 
 		version:      version,
 		httpClient:   httpClient,
 		sleep:        time.Sleep,
+		afterFunc:    afterFunc,
 		stallTimeout: SnapdStallTimeout,
 		logger:       logger,
 	}
@@ -157,7 +159,7 @@ func (s *Snapd) arch() (string, error) {
 func (s *Snapd) download(url, dst string) error {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	timer := time.AfterFunc(s.stallTimeout, func() {
+	timer := s.afterFunc(s.stallTimeout, func() {
 		cancel(fmt.Errorf("download stalled %s: no data for %s", url, s.stallTimeout))
 	})
 	defer timer.Stop()
@@ -183,6 +185,10 @@ func (s *Snapd) download(url, dst string) error {
 		return s.stalled(ctx, err)
 	}
 	return nil
+}
+
+func afterFunc(d time.Duration, f func()) StallTimer {
+	return time.AfterFunc(d, f)
 }
 
 func (s *Snapd) stalled(ctx context.Context, err error) error {
