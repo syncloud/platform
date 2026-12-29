@@ -22,7 +22,7 @@ const statusFormat = "-f=${db:Status-Abbrev} ${Package}\n"
 
 const versionFormat = "-f=${Version}\n"
 
-const presentFormat = "-f=${db:Status-Abbrev} ${Package} ${Provides}\n"
+const presentFormat = "-f=${db:Status-Abbrev} ${Package} ${Version} ${Provides}\n"
 
 const presentStates = "iUFWt"
 
@@ -373,45 +373,60 @@ func (u *Upgrade) unpackMissingDependencies(dir string, debs []string) error {
 	return os.RemoveAll(dependencies)
 }
 
-func (u *Upgrade) presentPackages() (map[string]bool, error) {
+func (u *Upgrade) presentPackages() (map[string]string, error) {
 	output, err := u.output("dpkg-query", "-W", presentFormat)
 	if err != nil {
 		return nil, err
 	}
-	present := map[string]bool{}
+	present := map[string]string{}
 	for _, line := range strings.Split(string(output), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 2 || len(fields[0]) < 2 || !strings.ContainsRune(presentStates, rune(fields[0][1])) {
+		if len(fields) < 3 || len(fields[0]) < 2 || !strings.ContainsRune(presentStates, rune(fields[0][1])) {
 			continue
 		}
-		present[fields[1]] = true
-		for _, provided := range strings.Split(strings.Join(fields[2:], " "), ",") {
-			name, _, _ := strings.Cut(strings.TrimSpace(provided), " ")
-			if name != "" {
-				present[name] = true
+		present[fields[1]] = fields[2]
+		for _, provided := range strings.Split(strings.Join(fields[3:], " "), ",") {
+			name, operator, version := parseRelation(provided)
+			if name != "" && (operator == "" || operator == "=") {
+				present[name] = version
 			}
 		}
 	}
 	return present, nil
 }
 
-func missingDependencies(depends string, present map[string]bool) []string {
+func missingDependencies(depends string, present map[string]string) []string {
 	var missing []string
 	for _, clause := range strings.Split(depends, ",") {
-		var alternatives []string
+		first := ""
+		satisfied := false
 		for _, alternative := range strings.Split(clause, "|") {
-			name, _, _ := strings.Cut(strings.TrimSpace(alternative), " ")
-			name, _, _ = strings.Cut(name, ":")
-			if name != "" {
-				alternatives = append(alternatives, name)
+			name, operator, required := parseRelation(alternative)
+			if name == "" {
+				continue
+			}
+			if first == "" {
+				first = name
+			}
+			installed, found := present[name]
+			if found && (operator == "" || installed != "" && satisfiesVersion(installed, operator, required)) {
+				satisfied = true
 			}
 		}
-		if len(alternatives) == 0 || slices.ContainsFunc(alternatives, func(name string) bool { return present[name] }) {
-			continue
+		if first != "" && !satisfied {
+			missing = append(missing, first)
 		}
-		missing = append(missing, alternatives[0])
 	}
 	return missing
+}
+
+func parseRelation(relation string) (string, string, string) {
+	name, constraint, _ := strings.Cut(relation, "(")
+	name, _, _ = strings.Cut(strings.TrimSpace(name), ":")
+	constraint = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(constraint), ")"))
+	version := strings.TrimLeft(constraint, "<>=")
+	operator := constraint[:len(constraint)-len(version)]
+	return name, operator, strings.TrimSpace(version)
 }
 
 func (u *Upgrade) recordedVersion(name string) (string, error) {
