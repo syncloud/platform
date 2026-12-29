@@ -50,10 +50,11 @@ func Test_Update_1_To_1(t *testing.T) {
 
 	assert.Nil(t, err)
 	assert.Equal(t, "uuid", uuid)
-	assert.Len(t, executor.commands, 3)
+	assert.Len(t, executor.commands, 4)
 	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh device add --enqueue -f /dev/loop3 /mnt", executor.commands[0])
-	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid1 -mconvert=raid1 /mnt", executor.commands[1])
-	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh device delete --enqueue /dev/loop2 /mnt", executor.commands[2])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop3", executor.commands[1])
+	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid1 -mconvert=raid1 /mnt", executor.commands[2])
+	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh device delete --enqueue /dev/loop2 /mnt", executor.commands[3])
 }
 
 func Test_Update_1_To_2(t *testing.T) {
@@ -62,9 +63,10 @@ func Test_Update_1_To_2(t *testing.T) {
 	_, err := disks.Update([]string{"/dev/loop1"}, []string{"/dev/loop1", "/dev/loop2"}, "", false)
 
 	assert.Nil(t, err)
-	assert.Len(t, executor.commands, 2)
+	assert.Len(t, executor.commands, 3)
 	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh device add --enqueue -f /dev/loop2 /mnt", executor.commands[0])
-	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid1 -mconvert=raid1 /mnt", executor.commands[1])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop2", executor.commands[1])
+	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid1 -mconvert=raid1 /mnt", executor.commands[2])
 }
 
 func Test_Update_1_To_2_Format(t *testing.T) {
@@ -174,9 +176,11 @@ func Test_Update_1_To_3(t *testing.T) {
 	_, err := disks.Update([]string{"/dev/loop1"}, []string{"/dev/loop1", "/dev/loop2", "/dev/loop3"}, "uuid", false)
 
 	assert.Nil(t, err)
-	assert.Len(t, executor.commands, 2)
+	assert.Len(t, executor.commands, 4)
 	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh device add --enqueue -f /dev/loop2 /dev/loop3 /mnt", executor.commands[0])
-	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid1 -mconvert=raid1 /mnt", executor.commands[1])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop2", executor.commands[1])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop3", executor.commands[2])
+	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid1 -mconvert=raid1 /mnt", executor.commands[3])
 	assert.True(t, systemd.addMountCalled)
 }
 
@@ -199,9 +203,12 @@ func Test_Update_1_To_4(t *testing.T) {
 	_, err := disks.Update([]string{"/dev/loop1"}, []string{"/dev/loop1", "/dev/loop2", "/dev/loop3", "/dev/loop4"}, "uuid", false)
 
 	assert.Nil(t, err)
-	assert.Len(t, executor.commands, 2)
+	assert.Len(t, executor.commands, 5)
 	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh device add --enqueue -f /dev/loop2 /dev/loop3 /dev/loop4 /mnt", executor.commands[0])
-	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid10 -mconvert=raid10 /mnt", executor.commands[1])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop2", executor.commands[1])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop3", executor.commands[2])
+	assert.Equal(t, "udevadm trigger --action=change --settle --name-match=/dev/loop4", executor.commands[3])
+	assert.Equal(t, "/snap/platform/current/btrfs/bin/btrfs.sh balance start --enqueue -dconvert=raid10 -mconvert=raid10 /mnt", executor.commands[4])
 	assert.True(t, systemd.addMountCalled)
 }
 

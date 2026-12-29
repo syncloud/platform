@@ -111,6 +111,14 @@ func (d *Disks) apply(before []string, after []string, newUuid string, format bo
 				return err
 			}
 
+			for _, device := range added {
+				output, err = d.executor.CombinedOutput("udevadm", "trigger", "--action=change", "--settle", "--name-match="+device)
+				if err != nil {
+					d.logger.Info("error", zap.String("output", string(output)))
+					return err
+				}
+			}
+
 			args = []string{"balance", "start", "--enqueue", fmt.Sprintf("-dconvert=%s", mode), fmt.Sprintf("-mconvert=%s", mode), d.config.ExternalDiskDir()}
 			output, err = d.executor.CombinedOutput(BTRFS, args...)
 			if err != nil {
