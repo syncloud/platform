@@ -312,7 +312,7 @@ func TestRun_ReinstallsTheNextReleasesNewerVersionWhenNoReleaseHasTheRecordedOne
 func TestRun_UnpacksMissingDependenciesBeforeTheReinstall(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "buster")
 	executor.states = []string{"iFR openssh-server"}
-	executor.installed = []string{"adduser", "cdebconf", "libc6"}
+	executor.installed = []string{"adduser 3.118", "cdebconf 0.249", "libc6 2.28-10+deb10u3"}
 	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
 	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
 	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1"}
@@ -335,7 +335,7 @@ func TestRun_UnpacksMissingDependenciesBeforeTheReinstall(t *testing.T) {
 func TestRun_ProvidedDependencyIsPresent(t *testing.T) {
 	upgrade, executor, _ := newUpgrade(t, "buster")
 	executor.states = []string{"iUR libfoo1"}
-	executor.installed = []string{"mawk awk, mawk-awk (= 1.3)"}
+	executor.installed = []string{"mawk 1.3.3-17 awk, mawk-awk (= 1.3)"}
 	executor.depends = map[string]string{"libfoo1": "awk"}
 	must(t, upgrade.Run())
 	if has(executor.ran, " download awk") || has(executor.ran, "dpkg --unpack awk") {
@@ -360,8 +360,38 @@ func TestRun_ReinstallFailsWhenAMissingDependencyCannotBeDownloaded(t *testing.T
 	}
 }
 
+func TestRun_UnpacksADependencyThatIsTooOld(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iFR openssh-server"}
+	executor.installed = []string{"runit-helper 2.8.6"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
+	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1"}
+	executor.depends = map[string]string{"openssh-server": "runit-helper (>= 2.10.0~)"}
+	must(t, upgrade.Run())
+	download := index(executor.ran, " download runit-helper")
+	dependency := index(executor.ran, "dpkg --unpack runit-helper_1.0_all.deb")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	if download < 0 || dependency < download || unpack < dependency {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestMissingDependencies_Versions(t *testing.T) {
+	present := map[string]string{"runit-helper": "2.8.6", "libc6": "2.28-10+deb10u3", "foo": "2.0", "bar": "1.0-1", "awk": ""}
+	missing := missingDependencies("runit-helper (>= 2.10.0~), libc6 (>= 2.26), foo (<< 2.0), bar (= 1.0-1), awk (>= 1.3), baz (>>1.0)", present)
+	if strings.Join(missing, " ") != "runit-helper foo awk baz" {
+		t.Fatalf("missing %v", missing)
+	}
+	present["runit-helper"] = "2.10.3"
+	missing = missingDependencies("runit-helper (>= 2.10.0~)", present)
+	if len(missing) != 0 {
+		t.Fatalf("missing %v", missing)
+	}
+}
+
 func TestMissingDependencies(t *testing.T) {
-	present := map[string]bool{"libc6": true, "cdebconf": true}
+	present := map[string]string{"libc6": "2.31-13", "cdebconf": "0.260"}
 	missing := missingDependencies("libc6 (>= 2.26), debconf (>= 0.5) | cdebconf, runit-helper (>= 2.10.0~), libssl1.1:any (>= 1.1.1) | libssl3, \n", present)
 	if strings.Join(missing, " ") != "runit-helper libssl1.1" {
 		t.Fatalf("missing %v", missing)
