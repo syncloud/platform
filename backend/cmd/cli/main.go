@@ -26,6 +26,7 @@ func main() {
 		proxyCmd(userConfig, systemConfig),
 		userCmd(userConfig, systemConfig),
 		osCmd(userConfig, systemConfig),
+		storageCmd(userConfig, systemConfig),
 	)
 
 	err := rootCmd.Execute()

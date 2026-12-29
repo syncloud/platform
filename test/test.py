@@ -998,6 +998,33 @@ def test_storage_refuses_disks_of_different_filesystems(loop_device, second_loop
     assert current_disk_link(device) == '/opt/disk/internal/platform'
 
 
+def test_storage_rebuild_from_one_disk_leaves_a_damaged_folder_behind(loop_device, second_loop_device, device, domain, artifact_dir):
+    loops = [loop_device, second_loop_device]
+    device.run_ssh('mount --make-rshared /')
+    assert disks_activate(loops, device, domain, artifact_dir) == '/opt/disk/external/platform'
+    device.run_ssh('mkdir /opt/disk/external/kept /opt/disk/external/damaged')
+    device.run_ssh('head -c 4194304 /dev/urandom > /opt/disk/external/kept/file')
+    kept = device.run_ssh('sha256sum /opt/disk/external/kept/file').split()[0]
+    device.run_ssh('yes SYNCLOUD-REBUILD-DAMAGED | head -c 1048576 > /opt/disk/external/damaged/file && sync')
+    for loop in loops:
+        device.run_ssh('blockdev --flushbufs {0}'.format(loop))
+        offset = device.run_ssh("grep -obUaF SYNCLOUD-REBUILD-DAMAGED {0} | head -1 | cut -d: -f1".format(loop))
+        device.run_ssh('dd if=/dev/zero of={0} bs=4096 count=1 seek={1} oflag=seek_bytes conv=notrunc,fsync'.format(loop, offset.strip()))
+        device.run_ssh('blockdev --flushbufs {0}'.format(loop))
+
+    output = device.run_ssh('/snap/platform/current/bin/storage-rebuild-from-disk.sh --keep {0} --wipe {1} --exclude damaged'.format(*loops), throw=False)
+    with open('{0}/storage-rebuild.log'.format(artifact_dir), 'w') as the_file:
+        the_file.write(output)
+    assert 'storage rebuild finished' in output, output
+
+    assert current_disk_link(device) == '/opt/disk/external/platform'
+    assert device.run_ssh('sha256sum /opt/disk/external/kept/file').split()[0] == kept
+    assert 'damaged' not in device.run_ssh('ls /opt/disk/external').split()
+    assert_one_raid1_array(loops, device.login_v2(), device, domain)
+    device.run_ssh('rm -r /opt/disk/external/kept')
+    assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
+
+
 def disks_activate_existing(loops, device, domain):
     session = device.login_v2()
     response = session.post('https://{0}/rest/storage/activate/disk'.format(domain), verify=False,
