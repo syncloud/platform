@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -17,7 +18,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	logger := log.New(os.Stdout, "", 0)
-	outcome := NewOutcome(os.Args[2])
+	outcome := NewOutcome(os.Args[2], time.Now)
 	err := outcome.Started()
 	if err == nil {
 		err = NewUpgrade("/", os.Args[1], os.Args[3], NewCommandExecutor(ctx), logger).Run()
