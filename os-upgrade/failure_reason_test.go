@@ -34,6 +34,20 @@ func TestFailureReason_Apt(t *testing.T) {
 	}
 }
 
+func TestFailureReason_MissingCommandFirst(t *testing.T) {
+	output := "Preparing to unpack openssh-server_1%3a8.4p1-5+deb11u3_arm64.deb ...\n/var/lib/dpkg/info/openssh-server.prerm: 21: /lib/runit-helper/runit-helper: not found\ndpkg: warning: old openssh-server package pre-removal script subprocess returned error exit status 127\ndpkg: trying script from the new package instead ...\n/var/lib/dpkg/tmp.ci/prerm: 21: /lib/runit-helper/runit-helper: not found\ndpkg: error processing archive openssh-server_1%3a8.4p1-5+deb11u3_arm64.deb (--unpack):\n new openssh-server package pre-removal script subprocess returned error exit status 127\n"
+	reason := failureReason(output)
+	if reason != "/var/lib/dpkg/info/openssh-server.prerm: 21: /lib/runit-helper/runit-helper: not found; new openssh-server package pre-removal script subprocess returned error exit status 127" {
+		t.Fatalf("reason %q", reason)
+	}
+}
+
+func TestFailureReason_MissingCommandAlone(t *testing.T) {
+	if reason := failureReason("bash: foo: command not found\n"); reason != "bash: foo: command not found" {
+		t.Fatalf("reason %q", reason)
+	}
+}
+
 func TestFailureReason_Nothing(t *testing.T) {
 	if failureReason("W: some warning\n") != "" {
 		t.Fatal("expected no reason")
