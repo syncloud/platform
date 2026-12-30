@@ -7,11 +7,11 @@ import (
 
 type StallReader struct {
 	reader  io.Reader
-	timer   *time.Timer
+	timer   StallTimer
 	timeout time.Duration
 }
 
-func NewStallReader(reader io.Reader, timer *time.Timer, timeout time.Duration) *StallReader {
+func NewStallReader(reader io.Reader, timer StallTimer, timeout time.Duration) *StallReader {
 	return &StallReader{reader: reader, timer: timer, timeout: timeout}
 }
 

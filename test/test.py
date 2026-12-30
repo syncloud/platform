@@ -957,6 +957,95 @@ def test_storage_scrub_repairs_a_damaged_copy(loop_device, second_loop_device, d
     assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
 
 
+def test_storage_add_disk_to_active_array_keeps_data_linked(loop_device, second_loop_device, device, domain, artifact_dir):
+    loops = [loop_device, second_loop_device]
+    assert disk_activate(loop_device, device, domain, artifact_dir) == '/opt/disk/external/platform'
+    device.run_ssh('echo kept > /opt/disk/external/add.marker')
+    link = device.run_ssh('stat -c %i /data')
+    session = disks_activate_existing(loops, device, domain)
+    assert device.run_ssh('stat -c %i /data') == link
+    assert device.run_ssh('cat /opt/disk/external/add.marker') == 'kept'
+    assert_one_raid1_array(loops, session, device, domain)
+    device.run_ssh('rm /opt/disk/external/add.marker')
+    assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
+
+
+def test_storage_activate_array_with_a_new_disk_adds_it(loop_device, second_loop_device, device, domain, artifact_dir):
+    loops = [loop_device, second_loop_device]
+    assert disk_activate(loop_device, device, domain, artifact_dir) == '/opt/disk/external/platform'
+    device.run_ssh('echo kept > /opt/disk/external/add.marker')
+    assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
+    session = disks_activate_existing(loops, device, domain)
+    assert current_disk_link(device) == '/opt/disk/external/platform'
+    assert device.run_ssh('cat /opt/disk/external/add.marker') == 'kept'
+    assert_one_raid1_array(loops, session, device, domain)
+    device.run_ssh('rm /opt/disk/external/add.marker')
+    assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
+
+
+def test_storage_refuses_disks_of_different_filesystems(loop_device, second_loop_device, device, domain):
+    for loop in [loop_device, second_loop_device]:
+        device.run_ssh('/snap/platform/current/btrfs/bin/mkfs.sh -f -K -O ^block-group-tree {0}'.format(loop))
+    device.run_ssh('udevadm settle')
+    session = device.login_v2()
+    response = session.post('https://{0}/rest/storage/activate/disk'.format(domain), verify=False,
+                            json={'devices': [loop_device, second_loop_device], 'format': False})
+    assert response.status_code == 200, response.text
+    wait_for_jobs(domain, session)
+    response = session.get('https://{0}/rest/storage/error/last'.format(domain), verify=False)
+    assert 'different filesystems' in response.text, response.text
+    session.post('https://{0}/rest/storage/error/clear'.format(domain), verify=False)
+    assert current_disk_link(device) == '/opt/disk/internal/platform'
+
+
+def test_storage_rebuild_from_one_disk_leaves_a_damaged_folder_behind(loop_device, second_loop_device, device, domain, artifact_dir):
+    loops = [loop_device, second_loop_device]
+    device.run_ssh('mount --make-rshared /')
+    assert disks_activate(loops, device, domain, artifact_dir) == '/opt/disk/external/platform'
+    device.run_ssh('mkdir /opt/disk/external/kept /opt/disk/external/damaged')
+    device.run_ssh('head -c 4194304 /dev/urandom > /opt/disk/external/kept/file')
+    kept = device.run_ssh('sha256sum /opt/disk/external/kept/file').split()[0]
+    device.run_ssh('yes SYNCLOUD-REBUILD-DAMAGED | head -c 1048576 > /opt/disk/external/damaged/file && sync')
+    for loop in loops:
+        device.run_ssh('blockdev --flushbufs {0}'.format(loop))
+        offset = device.run_ssh("grep -obUaF SYNCLOUD-REBUILD-DAMAGED {0} | head -1 | cut -d: -f1".format(loop))
+        device.run_ssh('dd if=/dev/zero of={0} bs=4096 count=1 seek={1} oflag=seek_bytes conv=notrunc,fsync'.format(loop, offset.strip()))
+        device.run_ssh('blockdev --flushbufs {0}'.format(loop))
+
+    output = device.run_ssh('/snap/platform/current/bin/storage-rebuild-from-disk.sh --keep {0} --wipe {1} --exclude damaged'.format(*loops), throw=False)
+    with open('{0}/storage-rebuild.log'.format(artifact_dir), 'w') as the_file:
+        the_file.write(output)
+    assert 'storage rebuild finished' in output, output
+
+    assert current_disk_link(device) == '/opt/disk/external/platform'
+    assert device.run_ssh('sha256sum /opt/disk/external/kept/file').split()[0] == kept
+    assert 'damaged' not in device.run_ssh('ls /opt/disk/external').split()
+    assert_one_raid1_array(loops, device.login_v2(), device, domain)
+    device.run_ssh('rm -r /opt/disk/external/kept')
+    assert disk_deactivate(loop_device, device, domain) == '/opt/disk/internal/platform'
+
+
+def disks_activate_existing(loops, device, domain):
+    session = device.login_v2()
+    response = session.post('https://{0}/rest/storage/activate/disk'.format(domain), verify=False,
+                            json={'devices': loops, 'format': False})
+    assert response.status_code == 200, response.text
+    wait_for_jobs(domain, session)
+    response = session.get('https://{0}/rest/storage/error/last'.format(domain), verify=False)
+    assert response.status_code == 200, response.text
+    return session
+
+
+def assert_one_raid1_array(loops, session, device, domain):
+    response = session.get('https://{0}/rest/storage/disks'.format(domain), verify=False)
+    disks = [d for d in response.json()['data'] if d['device'] in loops]
+    assert [d['active'] for d in disks] == [True, True], response.text
+    assert len(set(d['uuid'] for d in disks)) == 1, response.text
+    df = device.run_ssh('/snap/platform/current/btrfs/bin/btrfs.sh filesystem df /opt/disk/external')
+    assert 'Data, RAID1' in df, df
+    assert 'Metadata, RAID1' in df, df
+
+
 def storage_health(session, domain, artifact_dir, name):
     response = session.get('https://{0}/rest/storage/health'.format(domain), verify=False)
     with open('{0}/rest.storage.health.{1}.json'.format(artifact_dir, name), 'w') as the_file:

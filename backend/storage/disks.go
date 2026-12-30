@@ -176,13 +176,22 @@ func (d *Disks) activateDisks(newDevices []string, format bool) error {
 		return err
 	}
 
+	existingDevices := d.activeDevices(disks)
+	existingUuid := d.firstActiveUuid(newDevices, disks)
+
+	if !format {
+		if existingUuid != nil {
+			_, err = d.btrfs.Update(existingDevices, newDevices, *existingUuid, false)
+			return err
+		}
+		return d.activateExisting(newDevices, disks)
+	}
+
 	err = d.Deactivate()
 	if err != nil {
 		return err
 	}
 
-	existingDevices := d.activeDevices(disks)
-	existingUuid := d.firstActiveUuid(newDevices, disks)
 	newUuid := d.firstUuid(newDevices, disks)
 
 	var uuid *string
@@ -193,11 +202,7 @@ func (d *Disks) activateDisks(newDevices []string, format bool) error {
 	}
 
 	uuidToUse := ""
-	if uuid == nil {
-		if !format {
-			return fmt.Errorf("cannot find existing uuid to use")
-		}
-	} else {
+	if uuid != nil {
 		uuidToUse = *uuid
 	}
 
@@ -207,6 +212,59 @@ func (d *Disks) activateDisks(newDevices []string, format bool) error {
 	}
 	return d.activateCommon()
 
+}
+
+func (d *Disks) activateExisting(newDevices []string, disks []model.Disk) error {
+	uuid, err := d.selectedUuid(newDevices, disks)
+	if err != nil {
+		return err
+	}
+	err = d.Deactivate()
+	if err != nil {
+		return err
+	}
+	members := d.members(newDevices, disks, uuid)
+	_, err = d.btrfs.Update(nil, members, uuid, false)
+	if err != nil {
+		return err
+	}
+	err = d.activateCommon()
+	if err != nil {
+		return err
+	}
+	if len(members) == len(newDevices) {
+		return nil
+	}
+	_, err = d.btrfs.Update(members, newDevices, uuid, false)
+	return err
+}
+
+func (d *Disks) selectedUuid(newDevices []string, disks []model.Disk) (string, error) {
+	var uuids []string
+	for _, disk := range disks {
+		if slices.Contains(newDevices, disk.Device) && disk.Uuid != "" && !slices.Contains(uuids, disk.Uuid) {
+			uuids = append(uuids, disk.Uuid)
+		}
+	}
+	if len(uuids) == 0 {
+		return "", fmt.Errorf("cannot find existing uuid to use")
+	}
+	if len(uuids) > 1 {
+		return "", fmt.Errorf("the selected disks hold different filesystems (%s): activate the disks with your data first and add the others after, or initialize all of them", strings.Join(uuids, ", "))
+	}
+	return uuids[0], nil
+}
+
+func (d *Disks) members(newDevices []string, disks []model.Disk, uuid string) []string {
+	var members []string
+	for _, device := range newDevices {
+		for _, disk := range disks {
+			if disk.Device == device && disk.Uuid == uuid {
+				members = append(members, device)
+			}
+		}
+	}
+	return members
 }
 
 func (d *Disks) activeDevices(disks []model.Disk) []string {

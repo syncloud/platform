@@ -134,12 +134,12 @@ func TestSnapdDownloadKeepsGoingWhileDataArrives(t *testing.T) {
 		for chunk := 0; chunk < 15; chunk++ {
 			_, _ = w.Write([]byte("x"))
 			w.(http.Flusher).Flush()
-			time.Sleep(50 * time.Millisecond)
 		}
 	}))
 	defer server.Close()
+	timer := &StallTimerStub{}
 	s := newDownloadSnapd()
-	s.stallTimeout = 500 * time.Millisecond
+	s.afterFunc = func(time.Duration, func()) StallTimer { return timer }
 	dst := filepath.Join(t.TempDir(), "snapd.tar.gz")
 
 	err := downloadWithin(t, s, server.URL, dst)
@@ -148,6 +148,11 @@ func TestSnapdDownloadKeepsGoingWhileDataArrives(t *testing.T) {
 	content, err := os.ReadFile(dst)
 	assert.NoError(t, err)
 	assert.Equal(t, "xxxxxxxxxxxxxxx", string(content))
+	resets := timer.Resets()
+	assert.NotEmpty(t, resets)
+	for _, reset := range resets {
+		assert.Equal(t, s.stallTimeout, reset)
+	}
 }
 
 func TestSnapdDownloadFailsOnBadStatus(t *testing.T) {
