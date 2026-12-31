@@ -18,14 +18,14 @@ type ManagedActivateRequest struct {
 }
 
 type ManagedPlatformUserConfig interface {
-	SetRedirectEnabled(enabled bool)
-	SetDomain(domain string)
-	UpdateDomainToken(token string)
+	SetRedirectEnabled(enabled bool) error
+	SetDomain(domain string) error
+	UpdateDomainToken(token string) error
 }
 
 type ManagedRedirectConfig interface {
-	SetUserUpdateToken(token string)
-	SetUserEmail(email string)
+	SetUserUpdateToken(token string) error
+	SetUserEmail(email string) error
 }
 
 type ManagedRedirect interface {
@@ -69,27 +69,42 @@ func (f *Managed) Activate(redirectEmail string, redirectPassword string, reques
 		return err
 	}
 
-	f.redirectConfig.SetUserEmail(redirectEmail)
+	err = f.redirectConfig.SetUserEmail(redirectEmail)
+	if err != nil {
+		return err
+	}
 	user, err := f.redirect.Authenticate(redirectEmail, redirectPassword)
 	if err != nil {
 		return err
 	}
 
-	f.redirectConfig.SetUserUpdateToken(user.UpdateToken)
+	err = f.redirectConfig.SetUserUpdateToken(user.UpdateToken)
+	if err != nil {
+		return err
+	}
 	domain, err := f.redirect.Acquire(redirectEmail, redirectPassword, domainName)
 	if err != nil {
 		return err
 	}
 
-	f.config.SetDomain(domain.Name)
-	f.config.UpdateDomainToken(domain.UpdateToken)
+	err = f.config.SetDomain(domain.Name)
+	if err != nil {
+		return err
+	}
+	err = f.config.UpdateDomainToken(domain.UpdateToken)
+	if err != nil {
+		return err
+	}
 	err = f.redirect.Reset()
 	if err != nil {
 		return err
 	}
 
 	name, email := ParseUsername(deviceUsername, domain.Name)
-	f.config.SetRedirectEnabled(true)
+	err = f.config.SetRedirectEnabled(true)
+	if err != nil {
+		return err
+	}
 	err = f.cert.Generate()
 	if err != nil {
 		return err

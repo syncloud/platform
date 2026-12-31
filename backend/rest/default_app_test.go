@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -79,4 +80,15 @@ func TestDefaultApp_RewritesAuthWhenTheOIDCClientStopsBeingDefault(t *testing.T)
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"files"}, auth.renderedFor)
 	assert.Equal(t, 1, auth.waits)
+}
+
+func TestDefaultApp_ReturnsTheErrorWhenTheChoiceCannotBeSaved(t *testing.T) {
+	defaultApp, config, publicWeb, auth := newDefaultApp("", "wordpress")
+	config.err = errors.New("unable to save platform.default_app: database is locked")
+	_, err := defaultApp.Set(httptest.NewRequest("POST", "/rest/default_app", strings.NewReader(`{"app":"wordpress"}`)))
+	assert.EqualError(t, err, "unable to save platform.default_app: database is locked")
+	assert.Equal(t, "", config.app)
+	assert.Empty(t, publicWeb.renderedFor)
+	assert.Zero(t, publicWeb.reloads)
+	assert.Empty(t, auth.renderedFor)
 }

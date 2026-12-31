@@ -289,7 +289,10 @@ func (b *Backend) SetBackupAuto(req *http.Request) (interface{}, error) {
 		fmt.Printf("parse error: %v\n", err.Error())
 		return nil, errors.New("bad request")
 	}
-	b.backup.SetAuto(request)
+	err = b.backup.SetAuto(request)
+	if err != nil {
+		return nil, err
+	}
 	return "OK", nil
 }
 
@@ -531,7 +534,9 @@ func (b *Backend) SetMailRelay(req *http.Request) (interface{}, error) {
 	if err := json.NewDecoder(req.Body).Decode(&request); err != nil {
 		return nil, errors.New("mail relay request is wrong")
 	}
-	b.userConfig.SetMailRelayEnabled(request.Enabled)
+	if err := b.userConfig.SetMailRelayEnabled(request.Enabled); err != nil {
+		return nil, err
+	}
 	if err := b.externalAddress.Sync(); err != nil {
 		return nil, err
 	}
@@ -644,7 +649,9 @@ func (b *Backend) Id(_ *http.Request) (interface{}, error) {
 }
 
 func (b *Backend) Deactivate(_ *http.Request) (interface{}, error) {
-	b.userConfig.SetDeactivated()
+	if err := b.userConfig.SetDeactivated(); err != nil {
+		return nil, err
+	}
 	return "OK", nil
 }
 
@@ -726,7 +733,10 @@ func (b *Backend) StorageCheckScheduleSave(req *http.Request) (interface{}, erro
 	if err != nil {
 		return nil, err
 	}
-	b.storageChecks.SetSchedule(schedule)
+	err = b.storageChecks.SetSchedule(schedule)
+	if err != nil {
+		return nil, err
+	}
 	return b.storageChecks.Schedule(), nil
 }
 
@@ -971,7 +981,10 @@ func (b *Backend) SetTwoFactorSettings(req *http.Request) (interface{}, error) {
 	if err != nil {
 		return nil, errors.New("bad request")
 	}
-	b.userConfig.SetTwoFactorEnabled(request.Enabled)
+	err = b.userConfig.SetTwoFactorEnabled(request.Enabled)
+	if err != nil {
+		return nil, err
+	}
 	_ = b.totp.ResetAll()
 	err = b.authelia.InitConfig()
 	if err != nil {

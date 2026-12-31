@@ -18,21 +18,23 @@ type ManagedPlatformUserConfigStub struct {
 	domain string
 }
 
-func (f *ManagedPlatformUserConfigStub) SetRedirectEnabled(enabled bool) {
-
+func (f *ManagedPlatformUserConfigStub) SetRedirectEnabled(enabled bool) error {
+	return nil
 }
 
-func (f *ManagedPlatformUserConfigStub) SetDomain(domain string) {
+func (f *ManagedPlatformUserConfigStub) SetDomain(domain string) error {
 	f.domain = domain
+	return nil
 }
 
-func (f *ManagedPlatformUserConfigStub) UpdateDomainToken(token string) {
+func (f *ManagedPlatformUserConfigStub) UpdateDomainToken(token string) error {
+	return nil
 }
 
 type ManagedRedirectConfigStub struct{}
 
-func (r *ManagedRedirectConfigStub) SetUserUpdateToken(token string) {}
-func (r *ManagedRedirectConfigStub) SetUserEmail(email string)       {}
+func (r *ManagedRedirectConfigStub) SetUserUpdateToken(token string) error { return nil }
+func (r *ManagedRedirectConfigStub) SetUserEmail(email string) error       { return nil }
 
 type ManagedRedirectStub struct {
 	email    string

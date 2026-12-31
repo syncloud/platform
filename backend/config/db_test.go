@@ -101,3 +101,22 @@ func TestDb_Exec_AllowsArbitrarySchema(t *testing.T) {
 	_, err = db.Exec("insert into extra values ('x')")
 	assert.NoError(t, err)
 }
+
+func TestDb_Upsert_ReturnsErrorWithoutConfigTable(t *testing.T) {
+	db := NewDb(path.Join(t.TempDir(), "db"), log.Default())
+	err := db.Upsert("k", "v")
+	assert.ErrorContains(t, err, "unable to save k")
+}
+
+func TestDb_Delete_ReturnsErrorWithoutConfigTable(t *testing.T) {
+	db := NewDb(path.Join(t.TempDir(), "db"), log.Default())
+	err := db.Delete("k")
+	assert.ErrorContains(t, err, "unable to delete k")
+}
+
+func TestDb_Upsert_ReturnsNoErrorOnSuccess(t *testing.T) {
+	db := newTestDb(t)
+	assert.NoError(t, db.Upsert("k", "v"))
+	assert.NoError(t, db.UpsertBool("b", true))
+	assert.NoError(t, db.Delete("k"))
+}

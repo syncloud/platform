@@ -25,7 +25,7 @@ type StorageChecks interface {
 
 type StorageCheckConfig interface {
 	GetStorageCheckTime(check string) time.Time
-	SetStorageCheckTime(check string, time time.Time)
+	SetStorageCheckTime(check string, time time.Time) error
 }
 
 type StorageCheckJob struct {
@@ -72,6 +72,5 @@ func (j *StorageCheckJob) run(check string, now time.Time, start func() error) e
 	if err != nil {
 		return err
 	}
-	j.config.SetStorageCheckTime(check, now)
-	return nil
+	return j.config.SetStorageCheckTime(check, now)
 }

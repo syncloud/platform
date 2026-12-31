@@ -27,11 +27,11 @@ type Cookies interface {
 }
 
 type DevicePlatformUserConfig interface {
-	SetActivated()
-	SetWebSecretKey(key string)
-	SetIpv4Public(enabled bool)
-	SetPublicPort(port *int)
-	SetPublicIp(publicIp *string)
+	SetActivated() error
+	SetWebSecretKey(key string) error
+	SetIpv4Public(enabled bool) error
+	SetPublicPort(port *int) error
+	SetPublicIp(publicIp *string) error
 }
 
 type DeviceActivation interface {
@@ -74,7 +74,10 @@ func (d *Device) ActivateDevice(username string, password string, name string, e
 		return err
 	}
 
-	d.config.SetWebSecretKey(uuid.New().String())
+	err = d.config.SetWebSecretKey(uuid.New().String())
+	if err != nil {
+		return err
+	}
 	d.cookies.Reset()
 
 	err = d.auth.Reset(name, username, password, email)
@@ -90,7 +93,10 @@ func (d *Device) ActivateDevice(username string, password string, name string, e
 	if err != nil {
 		return err
 	}
-	d.config.SetActivated()
+	err = d.config.SetActivated()
+	if err != nil {
+		return err
+	}
 
 	err = d.web.InitConfig()
 	if err != nil {
@@ -109,9 +115,18 @@ func (d *Device) ActivateDevice(username string, password string, name string, e
 
 func (d *Device) resetAccess() error {
 	log.Println("reset access")
-	d.config.SetIpv4Public(false)
-	d.config.SetPublicIp(nil)
-	d.config.SetPublicPort(nil)
+	err := d.config.SetIpv4Public(false)
+	if err != nil {
+		return err
+	}
+	err = d.config.SetPublicIp(nil)
+	if err != nil {
+		return err
+	}
+	err = d.config.SetPublicPort(nil)
+	if err != nil {
+		return err
+	}
 	return d.trigger.RunAccessChangeEvent()
 }
 

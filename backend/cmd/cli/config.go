@@ -23,11 +23,14 @@ func configCmd(userConfig *string, systemConfig *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return c.Call(func(db *config.Db) {
+			return c.Call(func(db *config.Db) error {
 				key := args[0]
 				value := args[1]
-				db.Upsert(key, value)
+				if err := db.Upsert(key, value); err != nil {
+					return err
+				}
 				fmt.Printf("set config: %s, key: %s, value: %s\n", configFile, key, value)
+				return nil
 			})
 		},
 	}

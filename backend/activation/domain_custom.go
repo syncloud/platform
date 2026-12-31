@@ -15,12 +15,12 @@ type CustomActivateRequest struct {
 }
 
 type CustomPlatformUserConfig interface {
-	SetRedirectEnabled(enabled bool)
-	SetCustomDomain(domain string)
+	SetRedirectEnabled(enabled bool) error
+	SetCustomDomain(domain string) error
 }
 
 type CustomRedirect interface {
-	SetUserEmail(email string)
+	SetUserEmail(email string) error
 }
 
 type CustomActivation interface {
@@ -57,10 +57,19 @@ func (c *Custom) Activate(requestDomain string, deviceUsername string, devicePas
 		return err
 	}
 
-	c.config.SetRedirectEnabled(false)
-	c.config.SetCustomDomain(domain)
+	err = c.config.SetRedirectEnabled(false)
+	if err != nil {
+		return err
+	}
+	err = c.config.SetCustomDomain(domain)
+	if err != nil {
+		return err
+	}
 	name, email := ParseUsername(deviceUsername, domain)
-	c.redirect.SetUserEmail(email)
+	err = c.redirect.SetUserEmail(email)
+	if err != nil {
+		return err
+	}
 
 	err = c.cert.Generate()
 	if err != nil {

@@ -11,16 +11,18 @@ type CustomPlatformUserConfigStub struct {
 	domain string
 }
 
-func (c *CustomPlatformUserConfigStub) SetRedirectEnabled(enabled bool) {
+func (c *CustomPlatformUserConfigStub) SetRedirectEnabled(enabled bool) error {
+	return nil
 }
 
-func (c *CustomPlatformUserConfigStub) SetCustomDomain(domain string) {
+func (c *CustomPlatformUserConfigStub) SetCustomDomain(domain string) error {
 	c.domain = domain
+	return nil
 }
 
 type CustomRedirectStub struct{}
 
-func (r *CustomRedirectStub) SetUserEmail(email string) {}
+func (r *CustomRedirectStub) SetUserEmail(email string) error { return nil }
 
 type CustorCertbotStub struct {
 	attempted int

@@ -125,20 +125,25 @@ func (u *ExternalAddressUserConfigStub) IsRedirectEnabled() bool {
 	return true
 }
 
-func (u *ExternalAddressUserConfigStub) SetIpv4Enabled(enabled bool) {
+func (u *ExternalAddressUserConfigStub) SetIpv4Enabled(enabled bool) error {
+	return nil
 }
 
-func (u *ExternalAddressUserConfigStub) SetIpv4Public(enabled bool) {
+func (u *ExternalAddressUserConfigStub) SetIpv4Public(enabled bool) error {
+	return nil
 }
 
-func (u *ExternalAddressUserConfigStub) SetIpv6Enabled(enabled bool) {
+func (u *ExternalAddressUserConfigStub) SetIpv6Enabled(enabled bool) error {
+	return nil
 }
 
-func (u *ExternalAddressUserConfigStub) SetPublicIp(publicIp *string) {
+func (u *ExternalAddressUserConfigStub) SetPublicIp(publicIp *string) error {
 	u.publicIp = publicIp
+	return nil
 }
 
-func (u *ExternalAddressUserConfigStub) SetPublicPort(port *int) {
+func (u *ExternalAddressUserConfigStub) SetPublicPort(port *int) error {
+	return nil
 }
 
 func (u *ExternalAddressUserConfigStub) GetPublicIp() *string {
@@ -161,7 +166,8 @@ func (u *ExternalAddressUserConfigStub) IsRelayEnabled() bool {
 	return false
 }
 
-func (u *ExternalAddressUserConfigStub) SetRelayEnabled(enabled bool) {
+func (u *ExternalAddressUserConfigStub) SetRelayEnabled(enabled bool) error {
+	return nil
 }
 
 func (u *ExternalAddressUserConfigStub) IsIpv4Enabled() bool {
@@ -356,8 +362,9 @@ func (u *RelayStateConfigStub) IsRelayEnabled() bool {
 	return u.relayEnabled
 }
 
-func (u *RelayStateConfigStub) SetRelayEnabled(enabled bool) {
+func (u *RelayStateConfigStub) SetRelayEnabled(enabled bool) error {
 	u.relayEnabled = enabled
+	return nil
 }
 
 type RelayObservingConfigStub struct {
@@ -396,4 +403,17 @@ func TestExternalAddress_RegeneratesTheAuthGatewayBeforeAppsHearOfTheChange(t *t
 	assert.Equal(t, 1, proxy.reloaded)
 	assert.Equal(t, 0, proxy.triggeredAtReload)
 	assert.Equal(t, 1, trigger.triggered)
+}
+
+func TestExternalAddress_UpdateReturnsTheErrorWhenTheAccessCannotBeSaved(t *testing.T) {
+	trigger := &TriggerStub{}
+	proxy := &ProxyStub{}
+	access := New(NewPoptProbeStub(), &SaveFailingUserConfigStub{}, &RedirectStub{}, &RelayStub{},
+		trigger, proxy, &NetworkInfoStub{publicIPv4: "2.2.2.2"}, log.Default())
+
+	_, err := access.Update(model.Access{Ipv4Enabled: true})
+
+	assert.ErrorContains(t, err, "database is locked")
+	assert.Equal(t, 0, proxy.reloaded)
+	assert.Equal(t, 0, trigger.triggered)
 }

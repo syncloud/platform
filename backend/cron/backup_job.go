@@ -1,6 +1,7 @@
 package cron
 
 import (
+	"errors"
 	"fmt"
 	"github.com/syncloud/platform/backup"
 	"github.com/syncloud/platform/date"
@@ -34,7 +35,7 @@ type UserConfig interface {
 	GetBackupAutoDay() int
 	GetBackupAutoHour() int
 	GetBackupAppTime(string, string) time.Time
-	SetBackupAppTime(string, string, time.Time)
+	SetBackupAppTime(string, string, time.Time) error
 }
 
 type Backup interface {
@@ -71,6 +72,7 @@ func (j *BackupJob) Run() error {
 	day := j.config.GetBackupAutoDay()
 	hour := j.config.GetBackupAutoHour()
 	now := j.provider.Now()
+	var errs []error
 	for _, app := range apps {
 		if app.Id == "syncthing" {
 			j.logger.Info("syncthing app is excluded as it is used as a backup network transport")
@@ -79,36 +81,36 @@ func (j *BackupJob) Run() error {
 		last := j.config.GetBackupAppTime(app.Id, auto)
 		if j.scheduler.ShouldRun(day, hour, now, last) {
 			if auto == AutoBackup {
-				j.runBackup(app, now)
+				errs = append(errs, j.runBackup(app, now))
 			} else {
-				j.runRestore(app, now)
+				errs = append(errs, j.runRestore(app, now))
 			}
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
-func (j *BackupJob) runRestore(app model.SyncloudApp, now time.Time) {
+func (j *BackupJob) runRestore(app model.SyncloudApp, now time.Time) error {
 	latestBackup, err := j.LatestBackup(app.Id)
 	if err != nil {
 		j.logger.Info("no backups to restore yet", zap.String("app", app.Id))
-		return
+		return nil
 	}
 	err = j.backup.Restore(latestBackup)
 	if err != nil {
 		j.logger.Error("failed", zap.String("app", app.Id), zap.Error(err))
-		return
+		return nil
 	}
-	j.config.SetBackupAppTime(app.Id, AutoRestore, now)
+	return j.config.SetBackupAppTime(app.Id, AutoRestore, now)
 }
 
-func (j *BackupJob) runBackup(app model.SyncloudApp, now time.Time) {
+func (j *BackupJob) runBackup(app model.SyncloudApp, now time.Time) error {
 	err := j.backup.Create(app.Id)
 	if err != nil {
 		j.logger.Error("failed", zap.String("app", app.Id), zap.Error(err))
-		return
+		return nil
 	}
-	j.config.SetBackupAppTime(app.Id, AutoBackup, now)
+	return j.config.SetBackupAppTime(app.Id, AutoBackup, now)
 }
 
 func (j *BackupJob) LatestBackup(app string) (string, error) {

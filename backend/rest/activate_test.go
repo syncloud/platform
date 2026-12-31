@@ -25,8 +25,12 @@ func (f *fakeExecutor) CombinedOutput(name string, arg ...string) ([]byte, error
 
 type fakeTimezoneStore struct{ tz string }
 
-func (f *fakeTimezoneStore) SetTimezone(tz string) { f.tz = tz }
-func (f *fakeTimezoneStore) GetTimezone() string   { return f.tz }
+func (f *fakeTimezoneStore) SetTimezone(tz string) error {
+	f.tz = tz
+	return nil
+}
+
+func (f *fakeTimezoneStore) GetTimezone() string { return f.tz }
 
 func pickValidTimezone(t *testing.T) string {
 	t.Helper()

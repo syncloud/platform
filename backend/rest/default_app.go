@@ -42,7 +42,10 @@ func (d *DefaultApp) Set(req *http.Request) (interface{}, error) {
 		}
 	}
 	previous := d.config.GetDefaultApp()
-	d.config.SetDefaultApp(request.App)
+	err = d.config.SetDefaultApp(request.App)
+	if err != nil {
+		return nil, err
+	}
 	err = d.publicWeb.InitConfig()
 	if err != nil {
 		return nil, err
