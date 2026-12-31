@@ -23,7 +23,8 @@ CUT_OFF_SSH_SERVER = '1:8.4p1-5+deb11u1'
 BULLSEYE_SSH_SERVER = '1:8.4p1-5+deb11u3'
 BUSTER_SSH = '1:7.9p1-'
 BULLSEYE_KEYRING = '2021.1.1'
-BUSTER_RUNIT_HELPER = '2.8.6'
+BULLSEYE_RUNIT_HELPER = '2.10.3'
+RUNIT_HELPER = '/lib/runit-helper/runit-helper'
 BUSTER_SOURCES = ['deb http://archive.debian.org/debian buster main', 'deb http://archive.debian.org/debian-security buster/updates main']
 CUT_OFF_BULLSEYE_SOURCES = ['deb http://snapshot.debian.org/archive/debian/20230301T000000Z bullseye main']
 DPKG_LOG_LINES = '{0}/dpkg-log-lines-before-upgrade'.format(TMP_DIR)
@@ -98,7 +99,6 @@ def test_keyring_as_old_as_the_first_images(device, project_dir):
 def test_ssh_upgrade_cut_off_mid_hop(device):
     buster = cut_off_apt(device, 'buster', BUSTER_SOURCES)
     device.run_ssh('{0} install --only-upgrade debian-archive-keyring'.format(buster), throw=True)
-    device.run_ssh('{0} install runit-helper={1}'.format(buster, BUSTER_RUNIT_HELPER), throw=True)
     bullseye = cut_off_apt(device, 'bullseye', CUT_OFF_BULLSEYE_SOURCES)
     dependencies = '{0}/ssh-dependencies'.format(TMP_DIR)
     device.run_ssh("{0} -s install --only-upgrade --no-remove openssh-server openssh-client openssh-sftp-server | grep '^Inst ' | grep -v '^Inst openssh-' | grep -v '^Inst runit-helper ' | cut -d' ' -f2 > {1}".format(bullseye, dependencies), throw=True)
@@ -106,12 +106,15 @@ def test_ssh_upgrade_cut_off_mid_hop(device):
     assert 'libcrypt1' in listed.split(), listed
     assert 'runit-helper' not in listed.split(), listed
     device.run_ssh('xargs env {0} install --no-remove debian-archive-keyring < {1}'.format(bullseye, dependencies), throw=True)
+    device.run_ssh('{0} install --no-remove runit-helper'.format(bullseye), throw=True)
+    device.run_ssh('rm {0}'.format(RUNIT_HELPER), throw=True)
     device.run_ssh('cd {0} && {1} download openssh-server={2}'.format(TMP_DIR, bullseye, CUT_OFF_SSH_SERVER), throw=True)
     device.run_ssh('dpkg --unpack {0}/openssh-server_*.deb && rm {0}/openssh-server_*.deb && systemctl restart ssh'.format(TMP_DIR), throw=True)
     device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok unpacked\\$/Status: install reinstreq half-configured/' /var/lib/dpkg/status", throw=True)
     device.run_ssh('wc -l < /var/log/dpkg.log > {0}'.format(DPKG_LOG_LINES), throw=True)
     assert ssh_server_state(device) == 'iFR'
-    assert package_version(device, 'runit-helper') == BUSTER_RUNIT_HELPER
+    assert package_version(device, 'runit-helper') == BULLSEYE_RUNIT_HELPER
+    assert device.run_ssh('test -e {0} && echo present || echo absent'.format(RUNIT_HELPER), throw=True).strip() == 'absent'
     assert package_version(device, 'openssh-server') == CUT_OFF_SSH_SERVER
     assert package_version(device, 'openssh-client').startswith(BUSTER_SSH)
     assert package_version(device, 'debian-archive-keyring') == BULLSEYE_KEYRING
@@ -148,6 +151,7 @@ def test_ssh_server_reinstalled_first(device):
     assert 'openssh-server={0} not in buster, trying bullseye'.format(CUT_OFF_SSH_SERVER) in log, log[-3000:]
     assert 'debian-archive-keyring {0} is already the newest version'.format(BULLSEYE_KEYRING) in log, log[-3000:]
     assert 'openssh-server={0} not in bullseye, reinstalling its newer version {1}'.format(CUT_OFF_SSH_SERVER, BULLSEYE_SSH_SERVER) in log, log[-3000:]
+    assert 'runit-helper is installed but its files are damaged' in log, log[-3000:]
     assert 'unpacking missing dependencies openssh-client runit-helper' in log, log[-3000:]
     assert ssh_server_state(device) == 'ii'
 

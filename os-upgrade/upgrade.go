@@ -334,68 +334,116 @@ func (u *Upgrade) reinstall(from string, next Suite, names []string) error {
 }
 
 func (u *Upgrade) unpackMissingDependencies(dir string, debs []string) error {
-	present, err := u.presentPackages()
+	installed, provided, err := u.presentPackages()
 	if err != nil {
 		return err
 	}
 	var missing []string
+	var dependencies []string
 	for _, deb := range debs {
 		depends, err := u.output("dpkg-deb", "-f", filepath.Join(dir, deb), "Depends")
 		if err != nil {
 			return err
 		}
-		for _, name := range missingDependencies(string(depends), present) {
+		for _, name := range missingDependencies(string(depends), installed, provided) {
 			if !slices.Contains(missing, name) {
 				missing = append(missing, name)
 			}
+		}
+		for _, name := range installedDependencies(string(depends), installed) {
+			if !slices.Contains(dependencies, name) {
+				dependencies = append(dependencies, name)
+			}
+		}
+	}
+	for _, name := range dependencies {
+		if slices.Contains(missing, name) {
+			continue
+		}
+		damaged, err := u.damaged(name)
+		if err != nil {
+			return err
+		}
+		if damaged {
+			u.logger.Printf("%s is installed but its files are damaged", name)
+			missing = append(missing, name)
 		}
 	}
 	if len(missing) == 0 {
 		return nil
 	}
 	u.logger.Printf("unpacking missing dependencies %s", strings.Join(missing, " "))
-	dependencies, err := u.emptyDir("dependencies")
+	unpackDir, err := u.emptyDir("dependencies")
 	if err != nil {
 		return err
 	}
-	failed, err := u.downloadEach(dependencies, missing)
+	failed, err := u.downloadEach(unpackDir, missing)
 	if len(failed) > 0 {
 		return err
 	}
-	dependencyDebs, err := debsIn(dependencies)
+	dependencyDebs, err := debsIn(unpackDir)
 	if err != nil {
 		return err
 	}
-	err = u.runIn(dependencies, "dpkg", append([]string{"--unpack"}, dependencyDebs...)...)
+	err = u.runIn(unpackDir, "dpkg", append([]string{"--unpack"}, dependencyDebs...)...)
 	if err != nil {
 		return err
 	}
-	return os.RemoveAll(dependencies)
+	return os.RemoveAll(unpackDir)
 }
 
-func (u *Upgrade) presentPackages() (map[string]string, error) {
+func (u *Upgrade) damaged(name string) (bool, error) {
+	output, err := u.output("dpkg", "--verify", name)
+	if err != nil {
+		return false, err
+	}
+	for _, line := range strings.Split(string(output), "\n") {
+		if strings.TrimSpace(line) == "" || len(line) > 10 && line[10] == 'c' {
+			continue
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func (u *Upgrade) presentPackages() (map[string]string, map[string]string, error) {
 	output, err := u.output("dpkg-query", "-W", presentFormat)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	present := map[string]string{}
+	installed := map[string]string{}
+	provided := map[string]string{}
 	for _, line := range strings.Split(string(output), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 3 || len(fields[0]) < 2 || !strings.ContainsRune(presentStates, rune(fields[0][1])) {
 			continue
 		}
-		present[fields[1]] = fields[2]
-		for _, provided := range strings.Split(strings.Join(fields[3:], " "), ",") {
-			name, operator, version := parseRelation(provided)
+		installed[fields[1]] = fields[2]
+		for _, provides := range strings.Split(strings.Join(fields[3:], " "), ",") {
+			name, operator, version := parseRelation(provides)
 			if name != "" && (operator == "" || operator == "=") {
-				present[name] = version
+				provided[name] = version
 			}
 		}
 	}
-	return present, nil
+	return installed, provided, nil
 }
 
-func missingDependencies(depends string, present map[string]string) []string {
+func installedDependencies(depends string, installed map[string]string) []string {
+	var names []string
+	for _, clause := range strings.Split(depends, ",") {
+		for _, alternative := range strings.Split(clause, "|") {
+			name, _, _ := parseRelation(alternative)
+			_, found := installed[name]
+			if found && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+func missingDependencies(depends string, installed map[string]string, provided map[string]string) []string {
 	var missing []string
 	for _, clause := range strings.Split(depends, ",") {
 		first := ""
@@ -408,8 +456,11 @@ func missingDependencies(depends string, present map[string]string) []string {
 			if first == "" {
 				first = name
 			}
-			installed, found := present[name]
-			if found && (operator == "" || installed != "" && satisfiesVersion(installed, operator, required)) {
+			version, found := installed[name]
+			if !found {
+				version, found = provided[name]
+			}
+			if found && (operator == "" || version != "" && satisfiesVersion(version, operator, required)) {
 				satisfied = true
 			}
 		}
