@@ -30,6 +30,7 @@ type ExecutorStub struct {
 	releaseOf    map[string]string
 	unpublished  []string
 	depends      map[string]string
+	verify       map[string]string
 }
 
 func (e *ExecutorStub) Run(name string, arg ...string) error {
@@ -88,6 +89,9 @@ func (e *ExecutorStub) Output(name string, arg ...string) ([]byte, error) {
 	e.calls = append(e.calls, strings.Join(append([]string{name}, arg...), " "))
 	if name == "dpkg-query" && arg[1] == versionFormat {
 		return []byte(e.version(arg[2]) + "\n"), nil
+	}
+	if name == "dpkg" && arg[0] == "--verify" {
+		return []byte(e.verify[arg[1]]), nil
 	}
 	if name == "dpkg-deb" {
 		pkg, _, _ := strings.Cut(filepath.Base(arg[1]), "_")

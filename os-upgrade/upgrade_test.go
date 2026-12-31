@@ -377,22 +377,47 @@ func TestRun_UnpacksADependencyThatIsTooOld(t *testing.T) {
 	}
 }
 
+func TestRun_ReinstallsADependencyWithDamagedFiles(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iFR openssh-server"}
+	executor.installed = []string{"runit-helper 2.10.3", "adduser 3.118"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
+	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1"}
+	executor.depends = map[string]string{"openssh-server": "adduser (>= 3.9), runit-helper (>= 2.10.0~)"}
+	executor.verify = map[string]string{
+		"runit-helper": "??5??????   /lib/runit-helper/runit-helper\n",
+		"adduser":      "??5?????? c /etc/adduser.conf\n",
+	}
+	must(t, upgrade.Run())
+	download := index(executor.ran, " download runit-helper")
+	dependency := index(executor.ran, "dpkg --unpack runit-helper_1.0_all.deb")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	if download < 0 || dependency < download || unpack < dependency {
+		t.Fatalf("calls %v", executor.ran)
+	}
+	if has(executor.ran, " download adduser") {
+		t.Fatalf("reinstalled a dependency whose only change is a conffile: %v", executor.ran)
+	}
+}
+
 func TestMissingDependencies_Versions(t *testing.T) {
-	present := map[string]string{"runit-helper": "2.8.6", "libc6": "2.28-10+deb10u3", "foo": "2.0", "bar": "1.0-1", "awk": ""}
-	missing := missingDependencies("runit-helper (>= 2.10.0~), libc6 (>= 2.26), foo (<< 2.0), bar (= 1.0-1), awk (>= 1.3), baz (>>1.0)", present)
+	installed := map[string]string{"runit-helper": "2.8.6", "libc6": "2.28-10+deb10u3", "foo": "2.0", "bar": "1.0-1"}
+	provided := map[string]string{"awk": ""}
+	missing := missingDependencies("runit-helper (>= 2.10.0~), libc6 (>= 2.26), foo (<< 2.0), bar (= 1.0-1), awk (>= 1.3), baz (>>1.0)", installed, provided)
 	if strings.Join(missing, " ") != "runit-helper foo awk baz" {
 		t.Fatalf("missing %v", missing)
 	}
-	present["runit-helper"] = "2.10.3"
-	missing = missingDependencies("runit-helper (>= 2.10.0~)", present)
+	installed["runit-helper"] = "2.10.3"
+	missing = missingDependencies("runit-helper (>= 2.10.0~)", installed, provided)
 	if len(missing) != 0 {
 		t.Fatalf("missing %v", missing)
 	}
 }
 
 func TestMissingDependencies(t *testing.T) {
-	present := map[string]string{"libc6": "2.31-13", "cdebconf": "0.260"}
-	missing := missingDependencies("libc6 (>= 2.26), debconf (>= 0.5) | cdebconf, runit-helper (>= 2.10.0~), libssl1.1:any (>= 1.1.1) | libssl3, \n", present)
+	installed := map[string]string{"libc6": "2.31-13", "cdebconf": "0.260"}
+	missing := missingDependencies("libc6 (>= 2.26), debconf (>= 0.5) | cdebconf, runit-helper (>= 2.10.0~), libssl1.1:any (>= 1.1.1) | libssl3, \n", installed, map[string]string{})
 	if strings.Join(missing, " ") != "runit-helper libssl1.1" {
 		t.Fatalf("missing %v", missing)
 	}
