@@ -17,12 +17,12 @@ const (
 
 type UserConfig interface {
 	IsRedirectEnabled() bool
-	SetIpv4Enabled(enabled bool)
-	SetIpv4Public(enabled bool)
-	SetIpv6Enabled(enabled bool)
-	SetRelayEnabled(enabled bool)
-	SetPublicIp(publicIp *string)
-	SetPublicPort(port *int)
+	SetIpv4Enabled(enabled bool) error
+	SetIpv4Public(enabled bool) error
+	SetIpv6Enabled(enabled bool) error
+	SetRelayEnabled(enabled bool) error
+	SetPublicIp(publicIp *string) error
+	SetPublicPort(port *int) error
 	GetPublicIp() *string
 	GetPublicPort() *int
 	IsIpv6Enabled() bool
@@ -95,7 +95,9 @@ func (a *ExternalAddress) Update(request model.Access) (*string, error) {
 		return nil, fmt.Errorf("access port %d is out of range 1-65535", *request.AccessPort)
 	}
 
-	a.userConfig.SetRelayEnabled(request.RelayEnabled)
+	if err := a.userConfig.SetRelayEnabled(request.RelayEnabled); err != nil {
+		return nil, err
+	}
 
 	if err := a.relay.Apply(request.RelayEnabled); err != nil {
 		return nil, err
@@ -163,11 +165,21 @@ func (a *ExternalAddress) Update(request model.Access) (*string, error) {
 			return nil, err
 		}
 	}
-	a.userConfig.SetIpv4Enabled(request.Ipv4Enabled)
-	a.userConfig.SetIpv4Public(request.Ipv4Public)
-	a.userConfig.SetPublicIp(ipv4ToSave)
-	a.userConfig.SetIpv6Enabled(request.Ipv6Enabled)
-	a.userConfig.SetPublicPort(request.AccessPort)
+	if err := a.userConfig.SetIpv4Enabled(request.Ipv4Enabled); err != nil {
+		return nil, err
+	}
+	if err := a.userConfig.SetIpv4Public(request.Ipv4Public); err != nil {
+		return nil, err
+	}
+	if err := a.userConfig.SetPublicIp(ipv4ToSave); err != nil {
+		return nil, err
+	}
+	if err := a.userConfig.SetIpv6Enabled(request.Ipv6Enabled); err != nil {
+		return nil, err
+	}
+	if err := a.userConfig.SetPublicPort(request.AccessPort); err != nil {
+		return nil, err
+	}
 
 	if err := a.relay.Apply(request.RelayEnabled); err != nil {
 		return nil, err

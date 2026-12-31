@@ -12,13 +12,13 @@ import (
 type DeviceUserConfig interface {
 	GetDeviceDomain() string
 	GetDkimKey() *string
-	SetDkimKey(key *string)
+	SetDkimKey(key *string) error
 	Url(app string) string
 	AppDomain(app string) string
 	IsMailRelayEnabled() bool
 	IsRelayEnabled() bool
 	GetDomainUpdateToken() *string
-	SetMailInboundSocket(socket *string)
+	SetMailInboundSocket(socket *string) error
 }
 
 type DeviceRedirect interface {
@@ -171,12 +171,16 @@ func (a *Api) RegisterMailInbound(req *http.Request) (interface{}, error) {
 	if socket == "" {
 		return nil, fmt.Errorf("socket is required")
 	}
-	a.userConfig.SetMailInboundSocket(&socket)
+	if err := a.userConfig.SetMailInboundSocket(&socket); err != nil {
+		return nil, err
+	}
 	return socket, a.relay.Apply(a.userConfig.IsRelayEnabled())
 }
 
 func (a *Api) UnregisterMailInbound(_ *http.Request) (interface{}, error) {
-	a.userConfig.SetMailInboundSocket(nil)
+	if err := a.userConfig.SetMailInboundSocket(nil); err != nil {
+		return nil, err
+	}
 	return "unregistered", a.relay.Apply(a.userConfig.IsRelayEnabled())
 }
 
@@ -204,7 +208,10 @@ func (a *Api) ConfigSetDkimKey(req *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	key := req.FormValue("dkim_key")
-	a.userConfig.SetDkimKey(&key)
+	err = a.userConfig.SetDkimKey(&key)
+	if err != nil {
+		return nil, err
+	}
 	return "OK", nil
 }
 

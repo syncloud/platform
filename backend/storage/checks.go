@@ -25,8 +25,8 @@ type ChecksBtrfs interface {
 
 type ChecksConfig interface {
 	StorageCheckSchedule() model.CheckSchedule
-	SetStorageCheckSchedule(schedule model.CheckSchedule)
-	SetStorageErrorsResetMarker(marker string)
+	SetStorageCheckSchedule(schedule model.CheckSchedule) error
+	SetStorageErrorsResetMarker(marker string) error
 }
 
 type ChecksKernel interface {
@@ -180,16 +180,15 @@ func (c *Checks) ResetErrors() error {
 	if err := c.kernel.Mark(marker); err != nil {
 		return err
 	}
-	c.config.SetStorageErrorsResetMarker(marker)
-	return nil
+	return c.config.SetStorageErrorsResetMarker(marker)
 }
 
 func (c *Checks) Schedule() model.CheckSchedule {
 	return c.config.StorageCheckSchedule()
 }
 
-func (c *Checks) SetSchedule(schedule model.CheckSchedule) {
-	c.config.SetStorageCheckSchedule(schedule)
+func (c *Checks) SetSchedule(schedule model.CheckSchedule) error {
+	return c.config.SetStorageCheckSchedule(schedule)
 }
 
 func containsDevice(disks []model.Disk, device string) bool {

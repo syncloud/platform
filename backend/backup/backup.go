@@ -31,11 +31,11 @@ type SnapInfo interface {
 
 type UserConfig interface {
 	GetBackupAuto() string
-	SetBackupAuto(auto string)
+	SetBackupAuto(auto string) error
 	GetBackupAutoDay() int
-	SetBackupAutoDay(day int)
+	SetBackupAutoDay(day int) error
 	GetBackupAutoHour() int
-	SetBackupAutoHour(hour int)
+	SetBackupAutoHour(hour int) error
 }
 
 type Backup struct {
@@ -102,10 +102,14 @@ func (b *Backup) Auto() Auto {
 	}
 }
 
-func (b *Backup) SetAuto(auto Auto) {
-	b.userConfig.SetBackupAuto(auto.Auto)
-	b.userConfig.SetBackupAutoDay(auto.Day)
-	b.userConfig.SetBackupAutoHour(auto.Hour)
+func (b *Backup) SetAuto(auto Auto) error {
+	if err := b.userConfig.SetBackupAuto(auto.Auto); err != nil {
+		return err
+	}
+	if err := b.userConfig.SetBackupAutoDay(auto.Day); err != nil {
+		return err
+	}
+	return b.userConfig.SetBackupAutoHour(auto.Hour)
 }
 
 func (b *Backup) List() ([]File, error) {

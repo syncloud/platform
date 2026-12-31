@@ -8,6 +8,7 @@ func (c *AlertsConfigStub) StorageAlertsSeen() []string {
 	return c.seen
 }
 
-func (c *AlertsConfigStub) SetStorageAlertsSeen(keys []string) {
+func (c *AlertsConfigStub) SetStorageAlertsSeen(keys []string) error {
 	c.seen = keys
+	return nil
 }

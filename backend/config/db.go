@@ -28,7 +28,7 @@ func (c *Db) File() string {
 }
 
 func (c *Db) Open() *sql.DB {
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)", c.file)
+	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(60000)&_pragma=journal_mode(WAL)", c.file)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		log.Fatal(err)
@@ -53,22 +53,24 @@ func (c *Db) Exec(query string, args ...interface{}) (sql.Result, error) {
 	return db.Exec(query, args...)
 }
 
-func (c *Db) Upsert(key string, value string) {
+func (c *Db) Upsert(key string, value string) error {
 	db := c.Open()
 	defer db.Close()
 	_, err := db.Exec("INSERT OR REPLACE INTO config VALUES (?, ?)", key, value)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("unable to save %s: %w", key, err)
 	}
+	return nil
 }
 
-func (c *Db) Delete(key string) {
+func (c *Db) Delete(key string) error {
 	db := c.Open()
 	defer db.Close()
 	_, err := db.Exec("DELETE FROM config WHERE key = ?", key)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("unable to delete %s: %w", key, err)
 	}
+	return nil
 }
 
 func (c *Db) GetOrNilString(key string) *string {
@@ -97,8 +99,8 @@ func (c *Db) GetBool(key string, defaultValue bool) bool {
 	return c.Get(key, fromBool(defaultValue)) == True
 }
 
-func (c *Db) UpsertBool(key string, value bool) {
-	c.Upsert(key, fromBool(value))
+func (c *Db) UpsertBool(key string, value bool) error {
+	return c.Upsert(key, fromBool(value))
 }
 
 func fromBool(value bool) string {

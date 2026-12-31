@@ -23,8 +23,12 @@ type fakeStore struct {
 	tz string
 }
 
-func (f *fakeStore) SetTimezone(tz string) { f.tz = tz }
-func (f *fakeStore) GetTimezone() string   { return f.tz }
+func (f *fakeStore) SetTimezone(tz string) error {
+	f.tz = tz
+	return nil
+}
+
+func (f *fakeStore) GetTimezone() string { return f.tz }
 
 func pickValidTZ(t *testing.T) string {
 	t.Helper()

@@ -10,7 +10,7 @@ import (
 )
 
 type Store interface {
-	SetTimezone(tz string)
+	SetTimezone(tz string) error
 	GetTimezone() string
 }
 
@@ -31,8 +31,7 @@ func (a *Applier) Apply(tz string) error {
 	if err != nil {
 		return fmt.Errorf("timedatectl set-timezone failed: %s: %w", string(output), err)
 	}
-	a.store.SetTimezone(tz)
-	return nil
+	return a.store.SetTimezone(tz)
 }
 
 func (a *Applier) Current() string {

@@ -15,7 +15,7 @@ type AlertsDisks interface {
 
 type AlertsConfig interface {
 	StorageAlertsSeen() []string
-	SetStorageAlertsSeen(keys []string)
+	SetStorageAlertsSeen(keys []string) error
 }
 
 type Alerts struct {
@@ -59,8 +59,7 @@ func (a *Alerts) Seen() error {
 	for _, problem := range problems {
 		keys = append(keys, problem.Key())
 	}
-	a.config.SetStorageAlertsSeen(keys)
-	return nil
+	return a.config.SetStorageAlertsSeen(keys)
 }
 
 func (a *Alerts) problems() ([]model.StorageProblem, error) {

@@ -70,24 +70,27 @@ func (u *UserConfigStub) GetBackupAuto() string {
 	return u.auto
 }
 
-func (u *UserConfigStub) SetBackupAuto(auto string) {
+func (u *UserConfigStub) SetBackupAuto(auto string) error {
 	u.auto = auto
+	return nil
 }
 
 func (u *UserConfigStub) GetBackupAutoDay() int {
 	return u.day
 }
 
-func (u *UserConfigStub) SetBackupAutoDay(day int) {
+func (u *UserConfigStub) SetBackupAutoDay(day int) error {
 	u.day = day
+	return nil
 }
 
 func (u *UserConfigStub) GetBackupAutoHour() int {
 	return u.hour
 }
 
-func (u *UserConfigStub) SetBackupAutoHour(hour int) {
+func (u *UserConfigStub) SetBackupAutoHour(hour int) error {
 	u.hour = hour
+	return nil
 }
 
 type ProviderStub struct {
@@ -271,7 +274,7 @@ func TestBackup_Auto(t *testing.T) {
 	assert.Equal(t, 0, auto.Day)
 	assert.Equal(t, 0, auto.Hour)
 
-	backup.SetAuto(Auto{Auto: "backup", Day: 1, Hour: 2})
+	assert.NoError(t, backup.SetAuto(Auto{Auto: "backup", Day: 1, Hour: 2}))
 
 	auto = backup.Auto()
 	assert.Equal(t, "backup", auto.Auto)

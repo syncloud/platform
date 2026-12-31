@@ -26,6 +26,7 @@ type UserConfigStub struct {
 	lastTime time.Time
 	lastMode string
 	lastApp  string
+	saveErr  error
 }
 
 func (c *UserConfigStub) GetBackupAuto() string {
@@ -44,11 +45,14 @@ func (c *UserConfigStub) GetBackupAppTime(_ string, _ string) time.Time {
 	return c.lastTime
 }
 
-func (c *UserConfigStub) SetBackupAppTime(app string, mode string, last time.Time) {
+func (c *UserConfigStub) SetBackupAppTime(app string, mode string, last time.Time) error {
+	if c.saveErr != nil {
+		return c.saveErr
+	}
 	c.lastTime = last
 	c.lastMode = mode
 	c.lastApp = app
-
+	return nil
 }
 
 type BackupStub struct {
@@ -213,4 +217,17 @@ func TestRun_Backup_Syncthing_exclude(t *testing.T) {
 	assert.Nil(t, err)
 	assert.False(t, backuper.created)
 	assert.False(t, backuper.restored)
+}
+
+func TestRun_Backup_TimeNotSaved_ReturnsError(t *testing.T) {
+	snapd := &SnapdStub{appID: "app1", appName: "App 1"}
+	config := &UserConfigStub{auto: "backup", saveErr: fmt.Errorf("database is locked")}
+	backuper := &BackupStub{}
+	timeProvider := &ProviderStub{}
+	scheduler := &SchedulerStub{run: true}
+	job := NewBackupJob(snapd, config, backuper, timeProvider, scheduler, log.Default())
+	err := job.Run()
+
+	assert.ErrorContains(t, err, "database is locked")
+	assert.True(t, backuper.created)
 }
