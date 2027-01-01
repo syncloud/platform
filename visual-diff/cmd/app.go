@@ -37,27 +37,27 @@ func (a *App) CIDiff(args []string) {
 		skipBuild = args[1]
 	}
 
-	fmt.Println("Finding latest stable build...")
-	build := a.ci.FindLatestBuild("stable")
+	fmt.Println("Finding latest master build...")
+	build := a.ci.FindLatestBuild("master")
 	if build == "" {
-		fmt.Println("No stable build found, skipping visual diff")
+		fmt.Println("No master build found, skipping visual diff")
 		return
 	}
 	if skipBuild != "" && skipBuild == build {
-		fmt.Printf("Skipping visual diff against stable build #%s\n", build)
+		fmt.Printf("Skipping visual diff against master build #%s\n", build)
 		return
 	}
-	fmt.Printf("Stable build: #%s\n", build)
+	fmt.Printf("Master build: #%s\n", build)
 
-	stableDir := filepath.Join(os.TempDir(), "visual-diff-stable")
-	os.RemoveAll(stableDir)
-	if err := a.ci.DownloadBuild(build, stableDir); err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR downloading stable: %v\n", err)
+	masterDir := filepath.Join(os.TempDir(), "visual-diff-master")
+	os.RemoveAll(masterDir)
+	if err := a.ci.DownloadBuild(build, masterDir); err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR downloading master: %v\n", err)
 		os.Exit(1)
 	}
 
-	changed, compared := a.comparator.CompareTrees(stableDir, localDir, "")
-	a.reportResult(changed, compared, "stable")
+	changed, compared := a.comparator.CompareTrees(masterDir, localDir, "")
+	a.reportResult(changed, compared, "master")
 }
 
 func (a *App) Download(args []string) {

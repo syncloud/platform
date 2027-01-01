@@ -356,23 +356,23 @@ func (u *Upgrade) unpackMissingDependencies(dir string, debs []string) error {
 			}
 		}
 	}
+	var damaged []string
 	for _, name := range dependencies {
 		if slices.Contains(missing, name) {
 			continue
 		}
-		damaged, err := u.damaged(name)
+		broken, err := u.damaged(name)
 		if err != nil {
 			return err
 		}
-		if damaged {
+		if broken {
 			u.logger.Printf("%s is installed but its files are damaged", name)
-			missing = append(missing, name)
+			damaged = append(damaged, name)
 		}
 	}
-	if len(missing) == 0 {
+	if len(missing) == 0 && len(damaged) == 0 {
 		return nil
 	}
-	u.logger.Printf("unpacking missing dependencies %s", strings.Join(missing, " "))
 	unpackDir, err := u.emptyDir("dependencies")
 	if err != nil {
 		return err
@@ -381,6 +381,15 @@ func (u *Upgrade) unpackMissingDependencies(dir string, debs []string) error {
 	if len(failed) > 0 {
 		return err
 	}
+	unavailable, err := u.downloadEach(unpackDir, damaged)
+	if len(unavailable) > 0 {
+		u.logger.Printf("leaving damaged %s to the upgrade, their installed versions cannot be downloaded: %v", strings.Join(unavailable, " "), err)
+	}
+	unpacking := append(missing, slices.DeleteFunc(damaged, func(name string) bool { return slices.Contains(unavailable, name) })...)
+	if len(unpacking) == 0 {
+		return os.RemoveAll(unpackDir)
+	}
+	u.logger.Printf("unpacking missing dependencies %s", strings.Join(unpacking, " "))
 	dependencyDebs, err := debsIn(unpackDir)
 	if err != nil {
 		return err
