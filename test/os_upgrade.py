@@ -25,6 +25,8 @@ BUSTER_SSH = '1:7.9p1-'
 BULLSEYE_KEYRING = '2021.1.1'
 BULLSEYE_RUNIT_HELPER = '2.10.3'
 RUNIT_HELPER = '/lib/runit-helper/runit-helper'
+FOREIGN_LSB_BASE = '11.1.0+rpt2'
+LSB_INIT_FUNCTIONS = '/lib/lsb/init-functions'
 BUSTER_SOURCES = ['deb http://archive.debian.org/debian buster main', 'deb http://archive.debian.org/debian-security buster/updates main']
 CUT_OFF_BULLSEYE_SOURCES = ['deb http://snapshot.debian.org/archive/debian/20230301T000000Z bullseye main']
 DPKG_LOG_LINES = '{0}/dpkg-log-lines-before-upgrade'.format(TMP_DIR)
@@ -108,6 +110,9 @@ def test_ssh_upgrade_cut_off_mid_hop(device):
     device.run_ssh('xargs env {0} install --no-remove debian-archive-keyring < {1}'.format(bullseye, dependencies), throw=True)
     device.run_ssh('{0} install --no-remove runit-helper'.format(bullseye), throw=True)
     device.run_ssh('rm {0}'.format(RUNIT_HELPER), throw=True)
+    device.run_ssh('cd {0} && {1} download lsb-base'.format(TMP_DIR, bullseye), throw=True)
+    device.run_ssh("cd {0} && rm -rf lsb-base && dpkg-deb -R lsb-base_*.deb lsb-base && sed -i 's/^Version: .*/Version: {1}/' lsb-base/DEBIAN/control && dpkg-deb -b lsb-base lsb-base-foreign.deb && dpkg -i lsb-base-foreign.deb && rm -rf lsb-base lsb-base_*.deb lsb-base-foreign.deb".format(TMP_DIR, FOREIGN_LSB_BASE), throw=True)
+    device.run_ssh("echo '# changed' >> {0}".format(LSB_INIT_FUNCTIONS), throw=True)
     device.run_ssh('cd {0} && {1} download openssh-server={2}'.format(TMP_DIR, bullseye, CUT_OFF_SSH_SERVER), throw=True)
     device.run_ssh('dpkg --unpack {0}/openssh-server_*.deb && rm {0}/openssh-server_*.deb && systemctl restart ssh'.format(TMP_DIR), throw=True)
     device.run_ssh("sed -i '/^Package: openssh-server\\$/,/^\\$/s/^Status: install ok unpacked\\$/Status: install reinstreq half-configured/' /var/lib/dpkg/status", throw=True)
@@ -115,6 +120,7 @@ def test_ssh_upgrade_cut_off_mid_hop(device):
     assert ssh_server_state(device) == 'iFR'
     assert package_version(device, 'runit-helper') == BULLSEYE_RUNIT_HELPER
     assert device.run_ssh('test -e {0} && echo present || echo absent'.format(RUNIT_HELPER), throw=True).strip() == 'absent'
+    assert package_version(device, 'lsb-base') == FOREIGN_LSB_BASE
     assert package_version(device, 'openssh-server') == CUT_OFF_SSH_SERVER
     assert package_version(device, 'openssh-client').startswith(BUSTER_SSH)
     assert package_version(device, 'debian-archive-keyring') == BULLSEYE_KEYRING
@@ -152,6 +158,8 @@ def test_ssh_server_reinstalled_first(device):
     assert 'debian-archive-keyring {0} is already the newest version'.format(BULLSEYE_KEYRING) in log, log[-3000:]
     assert 'openssh-server={0} not in bullseye, reinstalling its newer version {1}'.format(CUT_OFF_SSH_SERVER, BULLSEYE_SSH_SERVER) in log, log[-3000:]
     assert 'runit-helper is installed but its files are damaged' in log, log[-3000:]
+    assert 'lsb-base is installed but its files are damaged' in log, log[-3000:]
+    assert 'leaving damaged lsb-base to the upgrade' in log, log[-3000:]
     assert 'unpacking missing dependencies openssh-client runit-helper' in log, log[-3000:]
     assert ssh_server_state(device) == 'ii'
 

@@ -401,6 +401,52 @@ func TestRun_ReinstallsADependencyWithDamagedFiles(t *testing.T) {
 	}
 }
 
+func TestRun_LeavesADamagedDependencyThatCannotBeDownloadedToTheUpgrade(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iFR openssh-server"}
+	executor.installed = []string{"runit-helper 2.10.3", "libpam-modules 1.4.0-9+deb11u1+rpt2"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
+	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1", "libpam-modules"}
+	executor.depends = map[string]string{"openssh-server": "libpam-modules (>= 0.72-9), runit-helper (>= 2.10.0~)"}
+	executor.verify = map[string]string{
+		"runit-helper":   "??5??????   /lib/runit-helper/runit-helper\n",
+		"libpam-modules": "??5??????   /lib/aarch64-linux-gnu/security/pam_unix.so\n",
+	}
+	must(t, upgrade.Run())
+	dependency := index(executor.ran, "dpkg --unpack runit-helper_1.0_all.deb")
+	unpack := index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb")
+	if dependency < 0 || unpack < dependency || has(executor.ran, "dpkg --unpack libpam-modules") {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_NothingToUnpackWhenNoDamagedDependencyCanBeDownloaded(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iFR openssh-server"}
+	executor.installed = []string{"libpam-modules 1.4.0-9+deb11u1+rpt2"}
+	executor.versions = map[string]string{"openssh-server": "1:8.4p1-5+deb11u1", "debian-archive-keyring": "2021.1.1"}
+	executor.candidates = map[string]string{"openssh-server": "1:8.4p1-5+deb11u3"}
+	executor.unpublished = []string{"openssh-server=1:8.4p1-5+deb11u1", "libpam-modules"}
+	executor.depends = map[string]string{"openssh-server": "libpam-modules (>= 0.72-9)"}
+	executor.verify = map[string]string{"libpam-modules": "??5??????   /lib/aarch64-linux-gnu/security/pam_unix.so\n"}
+	must(t, upgrade.Run())
+	if has(executor.ran, "dpkg --unpack libpam-modules") || index(executor.ran, "dpkg --unpack openssh-server_1.0_all.deb") < 0 {
+		t.Fatalf("calls %v", executor.ran)
+	}
+}
+
+func TestRun_MissingDependencyThatCannotBeDownloadedStillFails(t *testing.T) {
+	upgrade, executor, _ := newUpgrade(t, "buster")
+	executor.states = []string{"iUR libfoo1"}
+	executor.depends = map[string]string{"libfoo1": "libbar2"}
+	executor.unpublished = []string{"libbar2"}
+	err := upgrade.Run()
+	if err == nil || !strings.Contains(err.Error(), "apt-get download libbar2") {
+		t.Fatalf("error %v", err)
+	}
+}
+
 func TestMissingDependencies_Versions(t *testing.T) {
 	installed := map[string]string{"runit-helper": "2.8.6", "libc6": "2.28-10+deb10u3", "foo": "2.0", "bar": "1.0-1"}
 	provided := map[string]string{"awk": ""}

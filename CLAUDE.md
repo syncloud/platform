@@ -115,7 +115,7 @@ curl -O "http://ci.syncloud.org:8081/files/platform/282-amd64/distro/desktop/scr
 8. `test {distro}` — integration tests per distro against bootstrap service containers
 9. (amd64 only) `selenium` + `test-ui-desktop` + `test-ui-mobile` — Selenium UI tests
 10. `test-upgrade` — upgrade path testing
-11. `upload` / `promote` — publish to release repo (stable/master branches only)
+11. `publish` — publish to the store's stable channel (master pushes only)
 12. `artifact` — upload test artifacts via SCP
 
 # Visual Diff
@@ -128,7 +128,7 @@ Commands:
 - `visual-diff branches <base-branch> <compare-branch>` — download both branches' screenshots from the latest successful CI build, pixel-diff them, write red-highlighted diff PNGs under `/tmp/visual-diff-cache/diff/`, and (on Termux) copy base/compare/diff sets into `~/storage/pictures/screenshot-diff/`.
 - `visual-diff diff <base-dir> <compare-dir> [diff-dir]` — compare two local dirs. Each accepts either `<dir>/<view>/*.png` or `<dir>/<view>/screenshot/*.png` layout.
 - `visual-diff download <branch> <output-dir>` — download screenshots only.
-- `visual-diff ci-diff <local-dir> [skip-build]` — used by the CI `visual-diff` pipeline step; compares the local `artifact/distro` against the latest `stable` build.
+- `visual-diff ci-diff <local-dir> [skip-build]` — used by the CI `visual-diff` pipeline step; compares the local `artifact/distro` against the latest successful `master` build.
 
 Exit codes: 0 pass, 1 differences found, 2 nothing was compared (e.g. missing screenshots).
 
