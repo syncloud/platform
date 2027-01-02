@@ -6,8 +6,8 @@ BTRFS=${DIR}/btrfs/bin/btrfs.sh
 MKFS=${DIR}/btrfs/bin/mkfs.sh
 DATA=/opt/disk/external
 WORK=/mnt/storage-rebuild
-LOG=/root/storage-rebuild.log
 UNIT=storage-rebuild
+FOLLOW="journalctl -u $UNIT -f"
 
 usage() {
     echo "usage: $0 --keep <disk> --wipe <disk> [--exclude <folder in /data>]..."
@@ -37,22 +37,22 @@ if [[ -z "${STORAGE_REBUILD_UNIT:-}" ]]; then
         exit 1
     fi
     if systemctl is-active --quiet $UNIT; then
-        echo "a storage rebuild is already running, follow it with: tail -f $LOG"
+        echo "a storage rebuild is already running, follow it with: $FOLLOW"
         exit 1
     fi
-    START=$(stat -c %s $LOG 2>/dev/null || echo 0)
+    SINCE=$(date '+%Y-%m-%d %H:%M:%S')
     systemd-run --quiet --unit=$UNIT --collect --setenv=STORAGE_REBUILD_UNIT=1 \
-        --property=StandardOutput=append:$LOG --property=StandardError=append:$LOG \
         "$DIR/bin/storage-rebuild-from-disk.sh" "${ARGS[@]}"
     echo "running in the background as $UNIT, closing this session does not stop it"
-    echo "the log is $LOG, follow it again with: tail -f $LOG"
-    PID=$(systemctl show -p MainPID --value $UNIT)
-    if [[ "$PID" -gt 0 ]]; then
-        tail -c +$(( START + 1 )) -f --pid=$PID $LOG
-    else
-        tail -c +$(( START + 1 )) $LOG
-    fi
-    grep -q "^storage rebuild finished" < <(tail -c +$(( START + 1 )) $LOG)
+    echo "follow it again with: $FOLLOW"
+    journalctl -u $UNIT --since "$SINCE" -o cat -f &
+    FOLLOWER=$!
+    while systemctl is-active --quiet $UNIT; do
+        sleep 2
+    done
+    sleep 2
+    { kill $FOLLOWER && wait $FOLLOWER; } 2>/dev/null || true
+    grep -q "^storage rebuild finished" < <(journalctl -u $UNIT --since "$SINCE" -o cat)
     exit 0
 fi
 
