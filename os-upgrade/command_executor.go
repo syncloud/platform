@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"syscall"
@@ -31,9 +32,10 @@ func (e *CommandExecutor) RunIn(dir string, name string, arg ...string) error {
 	}
 	defer os.Remove(stderr.Name())
 	defer stderr.Close()
+	stdout := NewTailWriter(4096)
 	cmd := e.command(name, arg...)
 	cmd.Dir = dir
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = io.MultiWriter(os.Stdout, stdout)
 	cmd.Stderr = stderr
 	runErr := cmd.Run()
 	output, err := os.ReadFile(stderr.Name())
@@ -45,6 +47,12 @@ func (e *CommandExecutor) RunIn(dir string, name string, arg ...string) error {
 		return nil
 	}
 	reason := failureReason(string(output))
+	if reason == "" {
+		reason = stdout.LastLine()
+	}
+	if reason == "" {
+		reason = lastLine(string(output))
+	}
 	if reason == "" {
 		return runErr
 	}
