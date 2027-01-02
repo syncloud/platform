@@ -30,5 +30,5 @@ done
 cat /etc/hosts
 
 cd "${DIR}"
-npm ci
+"${DIR}/../npm.sh" ci
 npx playwright test --project="${MODE}"

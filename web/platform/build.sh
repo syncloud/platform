@@ -4,7 +4,7 @@ DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 OUT=${DIR}/../../build/snap/web
 
 cd "${DIR}"
-npm install
+"${DIR}/../npm.sh" install
 npm update browserslist
 npm run test
 npm run lint
